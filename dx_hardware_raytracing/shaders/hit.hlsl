@@ -76,7 +76,8 @@ float3 ComputeRadiance(in float3 hitPos, in FragmentAttributes attributes, in fl
 	return radiance;
 }
 
-[shader("closesthit")] void ClosestHit(inout HitInfo payload, Attributes attrib)
+[shader("closesthit")] 
+void ClosestHit(inout HitInfo payload, Attributes attrib)
 {
 	float3 barycentrics = float3(1.0 - attrib.m_bary.x - attrib.m_bary.y, attrib.m_bary.x, attrib.m_bary.y);
 
@@ -129,8 +130,6 @@ float3 ComputeRadiance(in float3 hitPos, in FragmentAttributes attributes, in fl
 	*/
 	payload.m_color += payload.m_rayColor * (radiance + attributes.m_emissive);
 
-	payload.m_rayColor *= lerp(1.0, attributes.m_albedo.rgb, attributes.m_albedo.a);
-
 	/*
 		Update recursion depth and return if done
 	*/
@@ -145,18 +144,19 @@ float3 ComputeRadiance(in float3 hitPos, in FragmentAttributes attributes, in fl
 	/*
 		New ray BRDF/PDF
 	*/
-	RayDesc newRay = BounceRay(payload, hitPos, wo, attributes, SceneCB.m_frameNum);
+	bool passedThrough;
+	RayDesc newRay = BounceRay(payload, hitPos, wo, attributes, SceneCB.m_frameNum, passedThrough);
 
 	float3 brdf = ComputeBRDF(
-		attributes.m_normal, 
-		wo, newRay.Direction, 
-		attributes.m_albedo.rgb, 
+		attributes.m_normal,
+		wo, newRay.Direction,
+		attributes.m_albedo.rgb,
 		attributes.m_roughness, attributes.m_metallic
 	);
 	float pdf = ComputePDF(attributes.m_normal, wo, newRay.Direction, attributes.m_roughness);
 
-	// if (pdf > 0.0)
-	// 	payload.m_rayColor *= (brdf / pdf) * saturate(dot(attributes.m_normal, newRay.Direction));
+	if (!passedThrough && pdf > 0.0)
+		payload.m_rayColor *= (brdf / pdf) * saturate(dot(attributes.m_normal, newRay.Direction));
 
 	/*
 		Debug mode

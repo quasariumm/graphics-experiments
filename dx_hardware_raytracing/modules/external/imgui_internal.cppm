@@ -48,8 +48,8 @@ export {
     using ::ImGuiButtonFlags_PressedOnMask_;
     using ::ImGuiButtonFlags_PressedOnDefault_;
 
-    using ::ImGuiComboFlagsPrivate_;
-    using ::ImGuiComboFlags_CustomPreview;
+    // using ::ImGuiComboFlagsPrivate_;
+    // using ::ImGuiComboFlags_CustomPreview;
 
     using ::ImGuiContextHookType;
     using ::ImGuiContextHookType_NewFramePre;
@@ -832,7 +832,7 @@ namespace ImGui {
     using ImGui::GetCurrentWindowRead;
     using ImGui::GetDefaultFont;
     using ImGui::GetFocusID;
-    using ImGui::GetFontRasterizerDensity;
+    // using ImGui::GetFontRasterizerDensity;
     using ImGui::GetForegroundDrawList;
     using ImGui::GetHoveredID;
     using ImGui::GetIDWithSeed;
@@ -975,7 +975,7 @@ namespace ImGui {
     using ImGui::SetContextName;
     using ImGui::SetCurrentFont;
     using ImGui::SetFocusID;
-    using ImGui::SetFontRasterizerDensity;
+    // using ImGui::SetFontRasterizerDensity;
     using ImGui::SetHoveredID;
     using ImGui::SetItemKeyOwner;
     using ImGui::SetKeyOwner;
@@ -1031,7 +1031,7 @@ namespace ImGui {
     using ImGui::TabItemLabelAndCloseButton;
     using ImGui::TabItemSpacing;
     using ImGui::TableAngledHeadersRowEx;
-    using ImGui::TableBeginApplyRequests;
+    // using ImGui::TableBeginApplyRequests;
     using ImGui::TableBeginCell;
     using ImGui::TableBeginContextMenuPopup;
     using ImGui::TableBeginInitMemory;

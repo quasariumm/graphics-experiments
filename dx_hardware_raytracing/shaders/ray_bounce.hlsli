@@ -78,7 +78,7 @@ RayDesc ShadowRay(in ShaderLight light, in float3 hitPos, in float3 wi)
 RayDesc BounceRay(
 	in HitInfo hitInfo, in float3 hitPos, 
 	in float3 wo, in FragmentAttributes attributes, 
-	in uint frameNum
+	in uint frameNum, out bool passThrough
 )
 {
     RayDesc desc;
@@ -104,7 +104,7 @@ RayDesc BounceRay(
 		);
     }
 
-	bool passThrough = RandomFloat(seed) >= attributes.m_albedo.a;
+	passThrough = RandomFloat(seed) >= attributes.m_albedo.a;
 	if (passThrough)
 		desc.Direction = -wo;
 

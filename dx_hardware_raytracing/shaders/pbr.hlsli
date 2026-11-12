@@ -77,11 +77,14 @@ float ComputePDF(float3 normal, float3 wo, float3 wi, float roughness)
 
 	float NdotO = clamp(dot(normal, wo), 0.0001, 1.0);
 	float NdotH = saturate(dot(normal, wh));
+    float HdotO = saturate(dot(wh, wo));
 
     float D = GGXIsoD(alpha, NdotH);
-    float G1 = GGXIsoG1(alpha, NdotO);
+    float a2 = alpha * alpha;
+    float NdotO2 = NdotO * NdotO;
+    float G1 = 2.0 * NdotO / (NdotO + sqrt(a2 + (1.0 - a2) * NdotO2));
 
-	return G1 * D / (4.0 * NdotO);
+    return G1 * D * HdotO / (4.0 * NdotO * HdotO);
 }
 
 float RadicalInverse_VdC(uint bits)
