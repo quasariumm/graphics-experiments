@@ -1,5 +1,5 @@
-#define PI 3.14159265359
-#define INVPI 0.31830988618
+static const float PI = 3.14159265359;
+static const float INVPI = 0.31830988618;
 
 // Implemented PBR code with the help of: https://youtu.be/gya7x9H3mV0?si=vo547-B1ZZF2oxy4
 // and https://typhomnt.github.io/teaching/ray_tracing/pbr_intro/

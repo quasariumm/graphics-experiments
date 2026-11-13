@@ -1,7 +1,8 @@
-#include "lighting.hlsli"
-#include "materials.hlsli"
-#include "pbr.hlsli"
-#include "ray_bounce.hlsli"
+import common;
+import lighting;
+import materials;
+import pbr;
+import ray_bounce;
 
 ConstantBuffer<SceneConstBuffer> SceneCB : register(b0);
 

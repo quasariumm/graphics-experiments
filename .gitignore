@@ -2,4 +2,5 @@
 /cmake-build-*
 /build
 imgui.ini
-*.cso
+**/out/*.bin
+**/out/*.deps

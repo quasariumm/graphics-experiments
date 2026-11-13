@@ -76,13 +76,16 @@ DxRenderer::DxRenderer(DxDevice* device)
 	m_blitRootSignature.Add32BitConstants(0, 16).Finalize(*device, "Blit Root Sig", true);
 
 	m_blitPipeline = DxPipelineState{};
-	m_blitPipeline.SetComputeShader("shaders/rt_blit_compute.hlsl").Finalize(*device, m_blitRootSignature, "Blit Pipeline");
+	m_blitPipeline.SetComputeShader("shaders/rt_blit_compute.slang").Finalize(*device, m_blitRootSignature, "Blit Pipeline");
 }
 
 void DxRenderer::AddModel(const std::filesystem::path& path) { m_models.emplace_back(*m_device, path); }
 
 void DxRenderer::Render()
 {
+	m_renderPipeline.HotReload();
+	m_blitPipeline.HotReload();
+
 	// Check resize
 	if (m_device->GetWidth() != m_rayOutputTexture.GetWidth() || m_device->GetHeight() != m_rayOutputTexture.GetHeight())
 	{
@@ -99,18 +102,18 @@ void DxRenderer::Render()
 
 		const auto rayOutGpuHandle = m_device->GetShaderDescriptorPile().GetGpuHandleAt(m_rayOutputTexture.GetUavHeapIndex());
 
-		m_renderPipeline.SetRayGenShader("shaders/ray_gen.hlsl",
+		m_renderPipeline.SetRayGenShader("shaders/ray_gen.slang",
 										 "RayGen",
 										 {reinterpret_cast<void*>(rayOutGpuHandle.ptr),
 										  reinterpret_cast<void*>(m_tlas->GetGPUVirtualAddress()),
 										  reinterpret_cast<void*>(m_cameraConstBuffer->GetGPUVirtualAddress()),
 										  reinterpret_cast<void*>(m_sceneConstBuffer->GetGPUVirtualAddress())});
 
-		m_renderPipeline.AddMissShader("shaders/miss.hlsl", "Miss");
-		m_renderPipeline.AddMissShader("shaders/miss.hlsl", "ShadowMiss");
+		m_renderPipeline.AddMissShader("shaders/miss.slang", "Miss");
+		m_renderPipeline.AddMissShader("shaders/miss.slang", "ShadowMiss");
 
 		m_renderPipeline.AddHitGroup("HitGroup",
-									 "shaders/hit.hlsl",
+									 "shaders/hit.slang",
 									 "ClosestHit",
 									 "",
 									 "",

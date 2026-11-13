@@ -34,3 +34,5 @@ endif()
 
 # Because std.pcm is compiled without
 set(CMAKE_DISABLE_FIND_PACKAGE_OpenMP TRUE)
+
+include(${CMAKE_CURRENT_LIST_DIR}/CPM.cmake)

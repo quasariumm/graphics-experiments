@@ -77,6 +77,7 @@ public:
 
 	void BeginFrame();
 	void EndFrame();
+	void Flush();
 
 private:
 

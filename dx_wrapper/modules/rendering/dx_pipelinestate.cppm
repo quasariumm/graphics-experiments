@@ -5,6 +5,7 @@ import std;
 export import dx_wrapper.rendering.dx_rootsignature;
 import dx_wrapper.external.directx12;
 import dx_wrapper.core.dx_device;
+import dx_wrapper.rendering.dx_shader_utils;
 
 namespace Filesystem = std::filesystem;
 
@@ -21,19 +22,19 @@ public:
 	 */
 
 	// Geometry pipeline
-	DxPipelineState& SetVertexShader(const std::filesystem::path& path);
-	DxPipelineState& SetHullShader(const std::filesystem::path& path);
-	DxPipelineState& SetDomainShader(const std::filesystem::path& path);
-	DxPipelineState& SetGeometryShader(const std::filesystem::path& path);
-	DxPipelineState& SetPixelShader(const std::filesystem::path& path);
+	DxPipelineState& SetVertexShader(const std::filesystem::path& path, const std::string& entrypoint = "main");
+	DxPipelineState& SetHullShader(const std::filesystem::path& path, const std::string& entrypoint = "main");
+	DxPipelineState& SetDomainShader(const std::filesystem::path& path, const std::string& entrypoint = "main");
+	DxPipelineState& SetGeometryShader(const std::filesystem::path& path, const std::string& entrypoint = "main");
+	DxPipelineState& SetPixelShader(const std::filesystem::path& path, const std::string& entrypoint = "main");
 
 	// Compute pipeline
-	DxPipelineState& SetComputeShader(const std::filesystem::path& path);
+	DxPipelineState& SetComputeShader(const std::filesystem::path& path, const std::string& entrypoint = "main");
 
 	// Mesh pipeline
-	DxPipelineState& SetAmplificationShader(const std::filesystem::path& path);
-	DxPipelineState& SetMeshShader(const std::filesystem::path& path);
-	DxPipelineState& SetMeshPixelShader(const std::filesystem::path& path);
+	DxPipelineState& SetAmplificationShader(const std::filesystem::path& path, const std::string& entrypoint = "main");
+	DxPipelineState& SetMeshShader(const std::filesystem::path& path, const std::string& entrypoint = "main");
+	DxPipelineState& SetMeshPixelShader(const std::filesystem::path& path, const std::string& entrypoint = "main");
 
 	/*
 	 * Input / Output
@@ -56,30 +57,42 @@ public:
 	DxPipelineState& SetDepthTesting(bool testDepth);
 	DxPipelineState& SetPrimitiveTopology(D3D12_PRIMITIVE_TOPOLOGY_TYPE type);
 
-	void Finalize(DxDevice& device, const DxRootSignature& rootSignature, const std::string& name = "Unnamed Pipeline",
-				  const std::string& outDirExtension = "");
+	void Finalize(DxDevice& device, const DxRootSignature& rootSignature, const std::string& name = "Unnamed Pipeline");
+
+	bool HotReload();
 
 private:
 
+	CD3DX12_SHADER_BYTECODE GetShaderBlob(const EntrypointReference& shader);
+
+	DxDevice* m_device;
+	const DxRootSignature* m_rootSignature;
+	std::string m_name;
+
 	struct GraphicsPipeline
 	{
-		Filesystem::path m_vertexShader;
-		Filesystem::path m_domainShader;
-		Filesystem::path m_hullShader;
-		Filesystem::path m_geometryShader;
-		Filesystem::path m_pixelShader;
+		EntrypointReference m_vertexShader;
+		EntrypointReference m_domainShader;
+		EntrypointReference m_hullShader;
+		EntrypointReference m_geometryShader;
+		EntrypointReference m_pixelShader;
 	};
 
 	struct MeshPipeline
 	{
-		Filesystem::path m_amplificationShader;
-		Filesystem::path m_meshShader;
-		Filesystem::path m_pixelShader;
+		EntrypointReference m_amplificationShader;
+		EntrypointReference m_meshShader;
+		EntrypointReference m_pixelShader;
 	};
 
-	using ComputePipeline = Filesystem::path;
+	struct ComputePipeline
+	{
+		EntrypointReference m_computeShader;
+	};
 
 	std::variant<GraphicsPipeline, ComputePipeline, MeshPipeline> m_shaders;
+
+	std::vector<std::pair<Shader, std::string>> m_compiledShaders;
 
 	struct VertexInput
 	{

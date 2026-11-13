@@ -1,7 +1,4 @@
-#ifndef _PBR_HLSLI
-#define _PBR_HLSLI
-
-#include "common.hlsli"
+import common;
 
 // Implemented PBR code with the help of: https://youtu.be/gya7x9H3mV0?si=vo547-B1ZZF2oxy4
 // and https://typhomnt.github.io/teaching/ray_tracing/pbr_intro/
@@ -116,5 +113,3 @@ float3 ImportanceSampleGGX(float2 random, float alpha2)
 	
     return localSample;
 }
-
-#endif

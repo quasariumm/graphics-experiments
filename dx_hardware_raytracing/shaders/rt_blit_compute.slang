@@ -1,4 +1,4 @@
-#include "tonemap.hlsli"
+import tonemap;
 
 struct Params 
 {

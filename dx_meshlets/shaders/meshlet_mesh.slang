@@ -1,5 +1,5 @@
-#include "shader_resources.hlsli"
-#include "meshlets.hlsli"
+import shader_resources;
+import meshlets;
 
 StructuredBuffer<Meshlet> Meshlets          : register(t0);
 Buffer<uint>              MeshletVertices   : register(t1);

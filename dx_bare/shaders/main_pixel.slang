@@ -1,5 +1,5 @@
-#include "shader_resources.hlsli"
-#include "pbr.hlsli"
+import shader_resources;
+import pbr;
 
 struct PSIn
 {
@@ -39,6 +39,7 @@ float3 CalculateDirectionalLight(in ShaderLight light,
 }
 
 
+[shader("fragment")]
 float4 main(PSIn IN) : SV_Target
 {
     // Variables

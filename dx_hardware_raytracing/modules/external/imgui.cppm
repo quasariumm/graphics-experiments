@@ -34,7 +34,6 @@ export {
     using ::ImDrawFlags_RoundCornersLeft;
     using ::ImDrawFlags_RoundCornersRight;
     using ::ImDrawFlags_RoundCornersAll;
-    using ::ImDrawFlags_RoundCornersDefault_;
     using ::ImDrawFlags_RoundCornersMask_;
 
     using ::ImDrawListFlags_;

@@ -1,7 +1,4 @@
-#ifndef _LIGHTING_HLSLI
-#define _LIGHTING_HLSLI
-
-#include "common.hlsli"
+import common;
 
 ShaderLight CreateDirectionalLight(in float3 direction, in float3 color, in float intensity)
 {
@@ -56,5 +53,3 @@ float3 SampleLight(ShaderLight light, float3 hitPos, float3 normal)
         return 0.0;
     }
 }
-
-#endif

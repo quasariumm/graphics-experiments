@@ -1,7 +1,5 @@
-#ifndef _RAY_BOUNCE_HLSLI
-#define _RAY_BOUNCE_HLSLI
-
-#include "materials.hlsli"
+import materials;
+import common;
 
 uint Randomise(in uint seed)
 {
@@ -110,5 +108,3 @@ RayDesc BounceRay(
 
     return desc;
 }
-
-#endif

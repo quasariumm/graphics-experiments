@@ -1,10 +1,11 @@
 ﻿module;
 
+#include <limits>
+
 module dx_wrapper.rendering.dx_pipelinestate;
 import std;
 import dx_wrapper.core.dx_common;
 import dx_wrapper.rendering.dx_shader_utils;
-import dx_wrapper.external.dxc;
 
 template <class... Ts>
 struct Overload : Ts...
@@ -12,91 +13,91 @@ struct Overload : Ts...
 	using Ts::operator()...;
 };
 
-D3D12_SHADER_BYTECODE GetBytecode(const ComPtr<IDxcBlob>& blob)
+D3D12_SHADER_BYTECODE GetBytecode(const WidePointer<std::byte>& blob)
 {
 	if (!blob)
 		return CD3DX12_SHADER_BYTECODE{};
-	return CD3DX12_SHADER_BYTECODE{blob->GetBufferPointer(), blob->GetBufferSize()};
+	return CD3DX12_SHADER_BYTECODE{blob.m_data, blob.m_size};
 }
 
-DxPipelineState& DxPipelineState::SetVertexShader(const std::filesystem::path& path)
+DxPipelineState& DxPipelineState::SetVertexShader(const std::filesystem::path& path, const std::string& entrypoint)
 {
 	if (auto* gp = std::get_if<GraphicsPipeline>(&m_shaders))
-		gp->m_vertexShader = std::move(path);
+		gp->m_vertexShader = EntrypointReference{path, entrypoint};
 	else
-		m_shaders = GraphicsPipeline{.m_vertexShader = std::move(path)};
+		m_shaders = GraphicsPipeline{.m_vertexShader = EntrypointReference{path, entrypoint}};
 	return *this;
 }
 
-DxPipelineState& DxPipelineState::SetHullShader(const std::filesystem::path& path)
+DxPipelineState& DxPipelineState::SetHullShader(const std::filesystem::path& path, const std::string& entrypoint)
 {
 	if (auto* gp = std::get_if<GraphicsPipeline>(&m_shaders))
-		gp->m_hullShader = std::move(path);
+		gp->m_hullShader = EntrypointReference{path, entrypoint};
 	else
-		m_shaders = GraphicsPipeline{.m_hullShader = std::move(path)};
+		m_shaders = GraphicsPipeline{.m_hullShader = EntrypointReference{path, entrypoint}};
 	return *this;
 }
 
-DxPipelineState& DxPipelineState::SetDomainShader(const std::filesystem::path& path)
+DxPipelineState& DxPipelineState::SetDomainShader(const std::filesystem::path& path, const std::string& entrypoint)
 {
 	if (auto* gp = std::get_if<GraphicsPipeline>(&m_shaders))
-		gp->m_domainShader = std::move(path);
+		gp->m_domainShader = EntrypointReference{path, entrypoint};
 	else
-		m_shaders = GraphicsPipeline{.m_domainShader = std::move(path)};
+		m_shaders = GraphicsPipeline{.m_domainShader = EntrypointReference{path, entrypoint}};
 	return *this;
 }
 
-DxPipelineState& DxPipelineState::SetGeometryShader(const std::filesystem::path& path)
+DxPipelineState& DxPipelineState::SetGeometryShader(const std::filesystem::path& path, const std::string& entrypoint)
 {
 	if (auto* gp = std::get_if<GraphicsPipeline>(&m_shaders))
-		gp->m_geometryShader = std::move(path);
+		gp->m_geometryShader = EntrypointReference{path, entrypoint};
 	else
-		m_shaders = GraphicsPipeline{.m_geometryShader = std::move(path)};
+		m_shaders = GraphicsPipeline{.m_geometryShader = EntrypointReference{path, entrypoint}};
 	return *this;
 }
 
-DxPipelineState& DxPipelineState::SetPixelShader(const std::filesystem::path& path)
+DxPipelineState& DxPipelineState::SetPixelShader(const std::filesystem::path& path, const std::string& entrypoint)
 {
 	if (auto* gp = std::get_if<GraphicsPipeline>(&m_shaders))
-		gp->m_pixelShader = std::move(path);
+		gp->m_pixelShader = EntrypointReference{path, entrypoint};
 	else
-		m_shaders = GraphicsPipeline{.m_pixelShader = std::move(path)};
+		m_shaders = GraphicsPipeline{.m_pixelShader = EntrypointReference{path, entrypoint}};
 	return *this;
 }
 
-DxPipelineState& DxPipelineState::SetComputeShader(const std::filesystem::path& path)
+DxPipelineState& DxPipelineState::SetComputeShader(const std::filesystem::path& path, const std::string& entrypoint)
 {
 	if (auto* gp = std::get_if<ComputePipeline>(&m_shaders))
-		*gp = std::move(path);
+		gp->m_computeShader = EntrypointReference{path, entrypoint};
 	else
-		m_shaders = std::move(path);
+		m_shaders = ComputePipeline{.m_computeShader = EntrypointReference{path, entrypoint}};
 	return *this;
 }
 
-DxPipelineState& DxPipelineState::SetAmplificationShader(const std::filesystem::path& path)
+DxPipelineState& DxPipelineState::SetAmplificationShader(const std::filesystem::path& path, const std::string& entrypoint)
 {
 	if (auto* gp = std::get_if<MeshPipeline>(&m_shaders))
-		gp->m_amplificationShader = std::move(path);
+		gp->m_amplificationShader = EntrypointReference{path, entrypoint};
 	else
-		m_shaders = MeshPipeline{.m_amplificationShader = std::move(path)};
+		m_shaders = MeshPipeline{.m_amplificationShader = EntrypointReference{path, entrypoint}};
 	return *this;
 }
 
-DxPipelineState& DxPipelineState::SetMeshShader(const std::filesystem::path& path)
+DxPipelineState& DxPipelineState::SetMeshShader(const std::filesystem::path& path, const std::string& entrypoint)
 {
 	if (auto* gp = std::get_if<MeshPipeline>(&m_shaders))
-		gp->m_meshShader = std::move(path);
+		gp->m_meshShader = EntrypointReference{path, entrypoint};
 	else
-		m_shaders = MeshPipeline{.m_meshShader = std::move(path)};
+		m_shaders = MeshPipeline{.m_meshShader = EntrypointReference{path, entrypoint}};
 	return *this;
 }
 
-DxPipelineState& DxPipelineState::SetMeshPixelShader(const std::filesystem::path& path)
+DxPipelineState& DxPipelineState::SetMeshPixelShader(const std::filesystem::path& path, const std::string& entrypoint)
 {
 	if (auto* gp = std::get_if<MeshPipeline>(&m_shaders))
-		gp->m_pixelShader = std::move(path);
+		gp->m_pixelShader = EntrypointReference{path, entrypoint};
 	else
-		m_shaders = MeshPipeline{.m_pixelShader = std::move(path)};
+		m_shaders = MeshPipeline{.m_pixelShader = EntrypointReference{path, entrypoint}};
 	return *this;
 }
 
@@ -144,9 +145,12 @@ DxPipelineState& DxPipelineState::SetPrimitiveTopology(const D3D12_PRIMITIVE_TOP
 	return *this;
 }
 
-void DxPipelineState::Finalize(DxDevice& device, const DxRootSignature& rootSignature, const std::string& name,
-							   const std::string& outDirExtension)
+void DxPipelineState::Finalize(DxDevice& device, const DxRootSignature& rootSignature, const std::string& name)
 {
+	m_device = &device;
+	m_rootSignature = &rootSignature;
+	m_name = name;
+
 	// Create Input Layout
 	std::vector<D3D12_INPUT_ELEMENT_DESC> inputLayout;
 
@@ -165,31 +169,25 @@ void DxPipelineState::Finalize(DxDevice& device, const DxRootSignature& rootSign
 		inputLayout.push_back(desc);
 	}
 
+	m_compiledShaders.clear();
+
+	if (m_pipelineState)
+		device.Flush();
+
 	std::visit(
 			Overload{[&](const GraphicsPipeline& shaders)
 					 {
-						 const ComPtr<IDxcBlob> vsBlob =
-								 RuntimeCompileShader(shaders.m_vertexShader, "vs", "6_6", outDirExtension).value_or(nullptr);
-						 const ComPtr<IDxcBlob> hsBlob =
-								 RuntimeCompileShader(shaders.m_hullShader, "hs", "6_6", outDirExtension).value_or(nullptr);
-						 const ComPtr<IDxcBlob> dsBlob =
-								 RuntimeCompileShader(shaders.m_domainShader, "ds", "6_6", outDirExtension).value_or(nullptr);
-						 const ComPtr<IDxcBlob> gsBlob =
-								 RuntimeCompileShader(shaders.m_geometryShader, "gs", "6_6", outDirExtension).value_or(nullptr);
-						 const ComPtr<IDxcBlob> psBlob =
-								 RuntimeCompileShader(shaders.m_pixelShader, "ps", "6_6", outDirExtension).value_or(nullptr);
-
 						 // Graphics pipeline (Vertex -> [Hull] -> [Domain] -> [Geometry] -> [Pixel])
 						 D3D12_GRAPHICS_PIPELINE_STATE_DESC psoDesc{};
 						 psoDesc.pRootSignature = *rootSignature;
 						 psoDesc.InputLayout	= {inputLayout.data(), static_cast<UINT>(inputLayout.size())};
 
 						 // Shaders
-						 psoDesc.VS = GetBytecode(vsBlob);
-						 psoDesc.HS = GetBytecode(hsBlob);
-						 psoDesc.DS = GetBytecode(dsBlob);
-						 psoDesc.GS = GetBytecode(gsBlob);
-						 psoDesc.PS = GetBytecode(psBlob);
+						 psoDesc.VS = GetShaderBlob(shaders.m_vertexShader);
+						 psoDesc.HS = GetShaderBlob(shaders.m_hullShader);
+						 psoDesc.DS = GetShaderBlob(shaders.m_domainShader);
+						 psoDesc.GS = GetShaderBlob(shaders.m_geometryShader);
+						 psoDesc.PS = GetShaderBlob(shaders.m_pixelShader);
 						 // Other
 						 psoDesc.RasterizerState		  = CD3DX12_RASTERIZER_DESC{D3D12_DEFAULT};
 						 psoDesc.RasterizerState.CullMode = m_params.m_cullMode;
@@ -229,12 +227,9 @@ void DxPipelineState::Finalize(DxDevice& device, const DxRootSignature& rootSign
 					 },
 					 [&](const ComputePipeline& shader)
 					 {
-						 const ComPtr<IDxcBlob> csBlob =
-								 RuntimeCompileShader(shader, "cs", "6_6", outDirExtension).value_or(nullptr);
-
 						 D3D12_COMPUTE_PIPELINE_STATE_DESC psoDesc{};
 						 psoDesc.pRootSignature = *rootSignature;
-						 psoDesc.CS				= GetBytecode(csBlob);
+						 psoDesc.CS				= GetShaderBlob(shader.m_computeShader);
 
 						 CheckHR(device.GetDXDevice()->CreateComputePipelineState(&psoDesc,
 																				  GetIID(m_pipelineState),
@@ -242,21 +237,13 @@ void DxPipelineState::Finalize(DxDevice& device, const DxRootSignature& rootSign
 					 },
 					 [&](const MeshPipeline& shaders)
 					 {
-						 const ComPtr<IDxcBlob> asBlob =
-								 RuntimeCompileShader(shaders.m_amplificationShader, "as", "6_6", outDirExtension)
-										 .value_or(nullptr);
-						 const ComPtr<IDxcBlob> msBlob =
-								 RuntimeCompileShader(shaders.m_meshShader, "ms", "6_6", outDirExtension).value_or(nullptr);
-						 const ComPtr<IDxcBlob> psBlob =
-								 RuntimeCompileShader(shaders.m_pixelShader, "ps", "6_6", outDirExtension).value_or(nullptr);
-
 						 D3DX12_MESH_SHADER_PIPELINE_STATE_DESC psoDesc{};
 
 						 psoDesc.pRootSignature = *rootSignature;
 
-						 psoDesc.AS = GetBytecode(asBlob);
-						 psoDesc.MS = GetBytecode(msBlob);
-						 psoDesc.PS = GetBytecode(psBlob);
+						 psoDesc.AS = GetShaderBlob(shaders.m_amplificationShader);
+						 psoDesc.MS = GetShaderBlob(shaders.m_meshShader);
+						 psoDesc.PS = GetShaderBlob(shaders.m_pixelShader);
 
 						 // Normal graphics stuff
 						 psoDesc.RasterizerState		  = CD3DX12_RASTERIZER_DESC{D3D12_DEFAULT};
@@ -289,7 +276,7 @@ void DxPipelineState::Finalize(DxDevice& device, const DxRootSignature& rootSign
 						 psoDesc.DSVFormat			= m_depthFormat;
 						 psoDesc.SampleDesc.Count	= 1;
 						 psoDesc.SampleDesc.Quality = 0;
-					 	
+
 					 	 auto psoStream = CD3DX12_PIPELINE_STATE_STREAM2(psoDesc);
 
 						 D3D12_PIPELINE_STATE_STREAM_DESC streamDesc = {};
@@ -307,10 +294,30 @@ void DxPipelineState::Finalize(DxDevice& device, const DxRootSignature& rootSign
 		std::wstring wname = std::filesystem::path{name}.wstring();
 		CheckHR(m_pipelineState->SetName(wname.c_str()));
 	}
+}
 
-	// Clear temporary storage vectors
-	m_shaders = GraphicsPipeline{};
-	m_vertexInputs.clear();
-	m_renderTargets.clear();
-	m_depthFormat = DXGI_FORMAT_UNKNOWN;
+bool DxPipelineState::HotReload()
+{
+	if (!m_device || !m_rootSignature)
+		return false;
+	bool reloadAny = false;
+	for (auto& [shader, entryPoint] : m_compiledShaders)
+	{
+		if (shader.HotReload(entryPoint))
+			reloadAny = true;
+	}
+	if (reloadAny)
+		Finalize(*m_device, *m_rootSignature, m_name);
+	return reloadAny;
+}
+
+CD3DX12_SHADER_BYTECODE DxPipelineState::GetShaderBlob(const EntrypointReference& shader)
+{
+	if (shader.m_path.empty())
+		return {};
+	m_compiledShaders.emplace_back(Shader{shader.m_path}, shader.m_entryPoint);
+	auto result = m_compiledShaders.back().first.AddEntryPoint(shader.m_entryPoint);
+	if (!result)
+		return {};
+	return CD3DX12_SHADER_BYTECODE{result->m_data, result->m_size};
 }

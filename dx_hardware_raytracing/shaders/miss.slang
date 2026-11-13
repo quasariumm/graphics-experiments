@@ -1,4 +1,4 @@
-#include "common.hlsli"
+import common;
 
 [shader("miss")]
 void Miss(inout HitInfo payload)

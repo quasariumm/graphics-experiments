@@ -1,7 +1,4 @@
-#ifndef _MATERIALS_HLSLI
-#define _MATERIALS_HLSLI
-
-#include "common.hlsli"
+import common;
 
 struct FragmentAttributes
 {
@@ -165,5 +162,3 @@ float4 SampleTexture(in Texture2D<float4> tex, in SamplerState samplerState, in 
     float2 uv = ((flags & (1u << (16u + index))) != 0u) ? uv1 : uv0;
     return tex.SampleLevel(samplerState, uv, 0.0);
 }
-
-#endif

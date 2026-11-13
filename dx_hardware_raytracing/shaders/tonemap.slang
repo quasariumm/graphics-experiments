@@ -1,6 +1,3 @@
-#ifndef _TONEMAP_HLSLI
-#define _TONEMAP_HLSLI
-
 // MIT License
 // Copyright (c) 2024 Missing Deadlines (Benjamin Wrensch)
 // Mean error^2: 3.6705141e-06
@@ -79,5 +76,3 @@ float3 TonemappingAgX(float3 color)
     color = agxEotf(color);
     return color;
 }
-
-#endif

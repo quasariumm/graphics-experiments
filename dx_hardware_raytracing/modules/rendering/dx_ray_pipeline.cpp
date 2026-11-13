@@ -103,6 +103,12 @@ DxRayPipeline& DxRayPipeline::SetMaxRecursionDepth(const std::size_t depth)
 
 void DxRayPipeline::Finalize(DxDevice& device, const std::string& name)
 {
+	m_device = &device;
+	m_name	 = name;
+
+	if (m_stateObject)
+		device.Flush();
+
 	CreateDummyRootSignatures(device);
 
 	CreateStateObject(device);
@@ -111,6 +117,25 @@ void DxRayPipeline::Finalize(DxDevice& device, const std::string& name)
 	CheckHR(m_stateObject->SetName(wName.c_str()));
 
 	ConfigureStateObjectProperties(device);
+}
+
+bool DxRayPipeline::HotReload()
+{
+	if (!m_device)
+		return false;
+	bool reloadAny = false;
+	for (auto& lib : m_libraries | std::views::values)
+	{
+		if (lib.m_shader.HotReload(lib.m_compileKey))
+		{
+			lib.m_blob					  = lib.m_shader.GetEntryPointBytecode(lib.m_compileKey);
+			lib.m_dxilLibDesc.DXILLibrary = CD3DX12_SHADER_BYTECODE{lib.m_blob.m_data, lib.m_blob.m_size};
+			reloadAny = true;
+		}
+	}
+	if (reloadAny)
+		Finalize(*m_device, m_name);
+	return reloadAny;
 }
 
 std::uint32_t DxRayPipeline::GetRayGenEntrySize() const { return m_rayGenEntrySize; }
@@ -124,18 +149,41 @@ void DxRayPipeline::AddLibrary(const std::filesystem::path& path, const std::vec
 {
 	auto& library = m_libraries.try_emplace(path, Library{}).first->second;
 
-	if (library.m_blob == nullptr)
+	if (library.m_blob)
 	{
-		const auto res = RuntimeCompileShader(path, "lib", "6_6");
-		if (res)
-			library.m_blob = std::move(*res);
+		std::vector<std::string> newEntryPoints{};
+		newEntryPoints.reserve(library.m_entryPoints.size() + entryPoints.size());
+		for (const auto& entryPoint : library.m_entryPoints)
+			newEntryPoints.emplace_back(std::filesystem::path{entryPoint}.string());
+		library.m_shader.RemoveLibrary(newEntryPoints);
+
+		newEntryPoints.insert(newEntryPoints.end(), entryPoints.begin(), entryPoints.end());
+
+		const auto res = library.m_shader.AddLibrary(newEntryPoints);
+		if (!res)
+			return;
+		library.m_blob = *res;
+
+		library.m_entryPoints.clear();
+		for (const auto& e : newEntryPoints)
+			library.m_entryPoints.emplace_back(std::filesystem::path{e}.wstring());
+	}
+	else
+	{
+		library.m_shader = Shader{path};
+		const auto res	 = library.m_shader.AddLibrary(entryPoints);
+		if (!res)
+			return;
+		library.m_blob = *res;
+
+		library.m_entryPoints.clear();
+		for (const auto& e : entryPoints)
+			library.m_entryPoints.emplace_back(std::filesystem::path{e}.wstring());
 	}
 
-	for (const auto& entryPoint : entryPoints)
-	{
-		std::wstring wEndpoint = std::filesystem::path{entryPoint}.wstring();
-		library.m_entryPoints.emplace_back(std::move(wEndpoint));
-	}
+	library.m_compileKey = "lib";
+	for (const auto& e : entryPoints)
+		library.m_compileKey += ':' + e;
 
 	// Rebuild because of re-allocation
 	library.m_exports.clear();
@@ -150,10 +198,9 @@ void DxRayPipeline::AddLibrary(const std::filesystem::path& path, const std::vec
 		library.m_exports.emplace_back(exportDesc);
 	}
 
-	library.m_dxilLibDesc.DXILLibrary =
-			CD3DX12_SHADER_BYTECODE{library.m_blob->GetBufferPointer(), library.m_blob->GetBufferSize()};
-	library.m_dxilLibDesc.NumExports = library.m_exports.size();
-	library.m_dxilLibDesc.pExports	 = library.m_exports.data();
+	library.m_dxilLibDesc.DXILLibrary = CD3DX12_SHADER_BYTECODE{library.m_blob.m_data, library.m_blob.m_size};
+	library.m_dxilLibDesc.NumExports  = library.m_exports.size();
+	library.m_dxilLibDesc.pExports	  = library.m_exports.data();
 }
 
 void DxRayPipeline::CreateStateObject(const DxDevice& device)
@@ -453,7 +500,7 @@ DxRayPipeline::Library& DxRayPipeline::Library::operator=(const Library& rhs)
 		m_exports.emplace_back(exportDesc);
 	}
 
-	m_dxilLibDesc.DXILLibrary = CD3DX12_SHADER_BYTECODE{m_blob->GetBufferPointer(), m_blob->GetBufferSize()};
+	m_dxilLibDesc.DXILLibrary = CD3DX12_SHADER_BYTECODE{m_blob.m_data, m_blob.m_size};
 	m_dxilLibDesc.NumExports  = m_exports.size();
 	m_dxilLibDesc.pExports	  = m_exports.data();
 

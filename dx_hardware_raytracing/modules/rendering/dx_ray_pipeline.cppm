@@ -2,8 +2,9 @@
 
 export module dx_hw_ray.rendering.dx_ray_pipeline;
 import std;
+import dx_wrapper.core.common;
 import dx_wrapper.core.dx_device;
-import dx_wrapper.external.dxc;
+import dx_wrapper.rendering.dx_shader_utils;
 import dx_wrapper.external.win32;
 import dx_hw_ray.external.dxr;
 import dx_wrapper.rendering.dx_rootsignature;
@@ -83,6 +84,8 @@ public:
 
 	void Finalize(DxDevice& device, const std::string& name = "Unnamed Ray Pipeline");
 
+	bool HotReload();
+
 	/*
 	 * Size getters
 	 */
@@ -113,6 +116,9 @@ private:
 	void CreateDummyRootSignatures(DxDevice& device);
 	void BuildExportList(std::unordered_set<std::wstring>& exports, std::vector<LPCWSTR>& exportList);
 
+	DxDevice* m_device;
+	std::string m_name;
+
 	ID3D12StateObject*			 m_stateObject;
 	ID3D12StateObjectProperties* m_stateObjectProperties;
 	ComPtr<ID3D12Resource>		 m_sbtResource;
@@ -133,7 +139,9 @@ private:
 		Library(const Library& rhs) { *this = rhs; }
 		Library& operator=(const Library& rhs);
 
-		ComPtr<IDxcBlob> m_blob = nullptr;
+		Shader m_shader;
+		std::string m_compileKey;
+		WidePointer<std::byte> m_blob = nullptr;
 
 		std::vector<std::wstring>	   m_entryPoints{};
 		std::vector<D3D12_EXPORT_DESC> m_exports{};

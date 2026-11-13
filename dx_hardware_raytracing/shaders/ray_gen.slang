@@ -1,5 +1,5 @@
-#include "common.hlsli"
-#include "tonemap.hlsli"
+import common;
+import tonemap;
 
 RWTexture2D<float4> Output : register(u0);
 

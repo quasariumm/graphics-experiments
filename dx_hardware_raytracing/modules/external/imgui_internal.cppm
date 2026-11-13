@@ -650,7 +650,6 @@ export {
     using ::ImPow;
     using ::ImQsort;
     using ::ImRotate;
-    using ::ImRound64;
     using ::ImRsqrt;
     using ::ImSaturate;
     using ::ImSign;
@@ -943,7 +942,6 @@ namespace ImGui {
     using ImGui::RemoveContextHook;
     using ImGui::RemoveSettingsHandler;
     using ImGui::RenderArrow;
-    using ImGui::RenderArrowPointingAt;
     using ImGui::RenderBullet;
     using ImGui::RenderCheckMark;
     using ImGui::RenderColorComponentMarker;

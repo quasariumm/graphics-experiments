@@ -18,8 +18,8 @@ DxRenderer::DxRenderer(DxDevice* device)
 	m_renderRootSignature.Finalize(*m_device, "Main Render Root Signature", true);
 
 	m_renderPipeline = DxPipelineState{};
-	m_renderPipeline.SetVertexShader("shaders/main_vertex.hlsl")
-			.SetPixelShader("shaders/main_pixel.hlsl")
+	m_renderPipeline.SetVertexShader("shaders/main_vertex.slang")
+			.SetPixelShader("shaders/main_pixel.slang")
 			.AddRenderTarget(DXGI_FORMAT_R8G8B8A8_UNORM_SRGB)
 			.SetDepthRenderTarget(DXGI_FORMAT_D32_FLOAT)
 			.SetCullMode(D3D12_CULL_MODE_NONE)
@@ -30,7 +30,7 @@ DxRenderer::DxRenderer(DxDevice* device)
 			.AddVertexInput("NORMAL", DXGI_FORMAT_R32G32B32_FLOAT)
 			.AddVertexInput("PADDING_TWO", DXGI_FORMAT_R32_FLOAT)
 			.AddVertexInput("TANGENT", DXGI_FORMAT_R32G32B32A32_FLOAT)
-			.Finalize(*m_device, m_renderRootSignature, "Main Render Pipeline", "dx_wrapper");
+			.Finalize(*m_device, m_renderRootSignature, "Main Render Pipeline");
 
 	m_camera = Camera{m_device};
 	m_camera.GetTransform().SetPosition(glm::vec3{0, 0, 4});
@@ -42,6 +42,8 @@ void DxRenderer::AddModel(const std::filesystem::path& path) { m_models.emplace_
 
 void DxRenderer::Render()
 {
+	m_renderPipeline.HotReload();
+
 	auto* commandList = m_device->GetDXDirectComList();
 
 	commandList->SetGraphicsRootSignature(*m_renderRootSignature);

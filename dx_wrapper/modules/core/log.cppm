@@ -43,6 +43,8 @@ void Info(std::format_string<Args...> fmt, Args&&... args)
 	const std::string message = std::format(fmt, std::forward<Args>(args)...);
 	std::printf("%s\n", message.c_str());
 
+	std::cout << std::flush;
+
 	auto log = DebugLog{LogType::Info, message, 1};
 	if (!gLogs.empty() && gLogs.back() == log)
 		gLogs.back().m_count++;
@@ -56,6 +58,8 @@ void Warning(std::format_string<Args...> fmt, Args&&... args)
 	std::printf("[%sWARN%s] ", magenta, reset);
 	const std::string message = std::format(fmt, std::forward<Args>(args)...);
 	std::printf("%s\n", message.c_str());
+
+	std::cout << std::flush;
 
 	auto log = DebugLog{LogType::Warning, message, 1};
 	if (!gLogs.empty() && gLogs.back() == log)
@@ -71,6 +75,8 @@ void Error(std::format_string<Args...> fmt, Args&&... args)
 	const std::string message = std::format(fmt, std::forward<Args>(args)...);
 	std::printf("%s\n", message.c_str());
 
+	std::cout << std::flush;
+
 	auto log = DebugLog{LogType::Error, message, 1};
 	if (!gLogs.empty() && gLogs.back() == log)
 		gLogs.back().m_count++;
@@ -84,6 +90,8 @@ void Critical(std::format_string<Args...> fmt, Args&&... args)
 	std::printf("[%sCRIT%s] ", red, reset);
 	const std::string message = std::format(fmt, std::forward<Args>(args)...);
 	std::printf("%s\n", message.c_str());
+
+	std::cout << std::flush;
 
 	auto log = DebugLog{LogType::Critical, message, 1};
 	if (!gLogs.empty() && gLogs.back() == log)

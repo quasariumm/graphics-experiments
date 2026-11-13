@@ -1,4 +1,4 @@
-﻿#include "shader_resources.hlsli"
+﻿import shader_resources;
 
 struct VSIn
 {
@@ -24,6 +24,7 @@ struct VSOut
 ConstantBuffer<CameraConstBuffer> CameraCB : register(b0);
 ConstantBuffer<ShaderTransform> TransformC : register(b2);
 
+[shader("vertex")]
 VSOut main(VSIn IN) 
 {
     VSOut OUT;

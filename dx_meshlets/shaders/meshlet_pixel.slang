@@ -1,6 +1,6 @@
-#include "meshlets.hlsli"
-#include "pbr.hlsli"
-#include "shader_resources.hlsli"
+import meshlets;
+import pbr;
+import shader_resources;
 
 ConstantBuffer<CameraConstBuffer> CameraCB : register(b0);
 ConstantBuffer<ShaderMaterial>	  Material32C : register(b1);
@@ -40,7 +40,7 @@ float3 TonemappingAcesFilmic(float3 x)
     return saturate((x * (a * x + b)) / (x * (c * x + d) + e));
 }
 
-
+[shader("pixel")]
 float4 main(MSOut IN) : SV_Target
 {
 	if (Material32C.m_debugMode == 1)

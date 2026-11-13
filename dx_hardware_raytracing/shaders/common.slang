@@ -1,6 +1,3 @@
-#ifndef _COMMON_HLSLI
-#define _COMMON_HLSLI
-
 struct SceneConstBuffer
 {
 	// Geometry buffers
@@ -142,5 +139,3 @@ static const uint debug_geom_bitangent   = 12;
 static const uint debug_shaded_bitangent = 13;
 static const uint debug_brdf             = 14;
 static const uint debug_pdf              = 15;
-
-#endif

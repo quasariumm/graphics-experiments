@@ -11,101 +11,94 @@ set(CMAKE_POLICY_VERSION_MINIMUM 3.10)
 # Fetch Repos
 #
 
-include(FetchContent)
-
-#
-# DirectX Compiler
-#
-
-FetchContent_Declare(
-		dxc
-		URL https://github.com/microsoft/DirectXShaderCompiler/releases/download/v1.9.2602/dxc_2026_02_20.zip
-		URL_HASH SHA256=a1e89031421cf3c1fca6627766ab3020ca4f962ac7e2caa7fab2b33a8436151e
-)
-FetchContent_MakeAvailable(dxc)
-
-set(DIRECTX_DXC_TOOL "${dxc_SOURCE_DIR}/bin/x64/dxc.exe" CACHE PATH "" FORCE)
-
-#
+#===================================
 # DirectX Headers
-#
+#===================================
 
-FetchContent_Declare(
-		DirectX-Headers
-		GIT_REPOSITORY https://github.com/microsoft/DirectX-Headers.git
-		GIT_TAG v1.619.1
-		GIT_SHALLOW TRUE
-		OVERRIDE_FIND_PACKAGE
+CPMAddPackage("gh:microsoft/DirectX-Headers@v1.619.1")
+
+#===================================
+# Pix Events
+#===================================
+
+# Why only NuGet???!?!?! No GitHub release ;(
+
+CPMAddPackage(
+		NAME PixEvents
+		VERSION 1.0.240308001
+		URL https://www.nuget.org/api/v2/package/WinPixEventRuntime/1.0.240308001
+		DOWNLOAD_NAME PixEvents.zip
+		DOWNLOAD_ONLY YES
 )
-FetchContent_MakeAvailable(DirectX-Headers)
 
-#
+if (PixEvents_ADDED)
+	add_library(PixEvents SHARED IMPORTED GLOBAL)
+	set_target_properties(PixEvents PROPERTIES
+			IMPORTED_IMPLIB "${PixEvents_SOURCE_DIR}/bin/x64/WinPixEventRuntime.lib"
+			IMPORTED_LOCATION "${PixEvents_SOURCE_DIR}/bin/x64/WinPixEventRuntime.dll"
+			INTERFACE_INCLUDE_DIRECTORIES "${PixEvents_SOURCE_DIR}/Include/WinPixEventRuntime"
+			INTERFACE_COMPILE_DEFINITIONS "$<$<NOT:$<CONFIG:Release>>:USE_PIX>"
+	)
+endif ()
+
+#===================================
 # DirectX Math (for DirectXTex)
-#
+#===================================
 
-FetchContent_Declare(
-		DirectXMath
-		GIT_REPOSITORY https://github.com/microsoft/DirectXMath.git
-		GIT_TAG apr2025
-		GIT_SHALLOW TRUE
-		OVERRIDE_FIND_PACKAGE
-)
-FetchContent_MakeAvailable(DirectXMath)
+CPMAddPackage("gh:microsoft/DirectXMath@apr2025")
 add_library(Microsoft::DirectXMath ALIAS DirectXMath)
 
-#
+#===================================
 # IMath (for OpenEXR)
-#
+#===================================
 
-FetchContent_Declare(
-		IMath
-		GIT_REPOSITORY https://github.com/AcademySoftwareFoundation/Imath.git
-		GIT_TAG v3.1.12
-		GIT_SHALLOW TRUE
-		OVERRIDE_FIND_PACKAGE
-)
-FetchContent_MakeAvailable(IMath)
+CPMAddPackage("gh:AcademySoftwareFoundation/Imath@v3.1.12")
 
-#
+#===================================
 # OpenEXR
-#
-FetchContent_Declare(
-		OpenEXR
-		GIT_REPOSITORY https://github.com/AcademySoftwareFoundation/openexr.git
-		GIT_TAG v3.4.10
-		GIT_SHALLOW TRUE
+#===================================
+
+CPMAddPackage(
+		URI "gh:AcademySoftwareFoundation/openexr@v3.4.10"
+		OPTIONS "OPENEXR_BUILD_LIBS ON" "OPENEXR_BUILD_TOOLS OFF" "OPENEXR_BUILD_EXAMPLES OFF"
 )
 
-set(OPENEXR_BUILD_LIBS ON)
-set(OPENEXR_BUILD_TOOLS OFF)
-set(OPENEXR_BUILD_EXAMPLES OFF)
-
-FetchContent_MakeAvailable(OpenEXR)
-
-#
+#===================================
 # DirectXTex
-#
-
-FetchContent_Declare(
-		DirectXTex
-		GIT_REPOSITORY https://github.com/microsoft/DirectXTex.git
-		GIT_TAG mar2026
-		GIT_SHALLOW TRUE
-		OVERRIDE_FIND_PACKAGE
-)
-
-set(BUILD_TOOLS OFF)
-set(BUILD_SAMPLE OFF)
-set(BUILD_DX11 OFF)
-set(ENABLE_OPENEXR_SUPPORT ON)
-set(BUILD_TESTING OFF)
-
-set(directxmath_DIR ${directxmath_BINARY_DIR} CACHE PATH "" FORCE)
+#===================================
 
 # Fuck you Microsoft
 set(CMAKE_SKIP_INSTALL_RULES ON)
-FetchContent_MakeAvailable(DirectXTex)
+
+CPMAddPackage(
+		URI "gh:microsoft/DirectXTex@mar2026"
+		OPTIONS "BUILD_TOOLS OFF" "BUILD_SAMPLE OFF" "BUILD_DX11 OFF" "ENABLE_OPENEXR_SUPPORT ON" "BUILD_TESTING OFF"
+)
+
+set(directxmath_DIR ${directxmath_BINARY_DIR} CACHE PATH "" FORCE)
+
 set(CMAKE_SKIP_INSTALL_RULES OFF)
+
+#===================================
+# Slang
+#===================================
+set(SLANG_VERSION "2026.14.1")
+if (UNIX)
+	set(SLANG_OS "linux")
+	set(SLANG_GLIBC_SUFFIX "-glibc-2.28")
+else ()
+	set(SLANG_OS "windows")
+	set(SLANG_GLIBC_SUFFIX "")
+endif ()
+set(SLANG_ARCH "x86_64")
+
+CPMAddPackage(
+		NAME slang
+		VERSION v${SLANG_VERSION}
+		URL "https://github.com/shader-slang/slang/releases/download/v${SLANG_VERSION}/slang-${SLANG_VERSION}-${SLANG_OS}-${SLANG_ARCH}${SLANG_GLIBC_SUFFIX}.zip"
+)
+
+set(SLANG_SOURCE_DIR ${slang_SOURCE_DIR} CACHE PATH "" FORCE)
 
 #
 # FastGLTF
@@ -174,7 +167,7 @@ target_include_directories(dx_wrapper PUBLIC
 )
 # This makes these have higher precedence over the system's headers
 target_include_directories(dx_wrapper BEFORE PUBLIC
-		${dxc_SOURCE_DIR}/inc
+		${SLANG_SOURCE_DIR}/include
 		${DirectX-Headers_SOURCE_DIR}/include/directx
 )
 
@@ -184,8 +177,10 @@ target_link_libraries(dx_wrapper PUBLIC
 		dxguid
 		Microsoft::DirectX-Headers
 		Microsoft::DirectX-Guids
+		PixEvents
 		DirectXMath
 		DirectXTex
+		${SLANG_SOURCE_DIR}/lib/slang-compiler.lib
 		fastgltf
 		mikktspace
 		glm::glm
@@ -210,8 +205,7 @@ set(DXC_SOURCE_DIR ${dxc_SOURCE_DIR} CACHE PATH "" FORCE)
 function(copy_dlls target)
 	add_custom_command(TARGET ${target} POST_BUILD
 			COMMAND ${CMAKE_COMMAND} -E copy_if_different
-			${DXC_SOURCE_DIR}/bin/x64/dxcompiler.dll
-			${DXC_SOURCE_DIR}/bin/x64/dxil.dll
+			${SLANG_SOURCE_DIR}/bin/slang-compiler.dll
 			${TESTPLATES_DIR}/agility_sdk/D3D12Core.dll
 			${TESTPLATES_DIR}/agility_sdk/d3d12SDKLayers.dll
 			$<TARGET_FILE_DIR:${target}>)

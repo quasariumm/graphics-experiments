@@ -16,9 +16,9 @@ DxRenderer::DxRenderer(DxDevice* device) : m_device{device}
 	m_renderRootSignature.Finalize(*m_device, "Meshlet Render Root Signature", true);
 
 	m_renderPipeline = DxPipelineState{};
-	m_renderPipeline.SetAmplificationShader("shaders/meshlet_amplification.hlsl")
-			.SetMeshShader("shaders/meshlet_mesh.hlsl")
-			.SetMeshPixelShader("shaders/meshlet_pixel.hlsl")
+	m_renderPipeline.SetAmplificationShader("shaders/meshlet_amplification.slang")
+			.SetMeshShader("shaders/meshlet_mesh.slang")
+			.SetMeshPixelShader("shaders/meshlet_pixel.slang")
 			.AddRenderTarget(DXGI_FORMAT_R8G8B8A8_UNORM_SRGB)
 			.SetDepthRenderTarget(DXGI_FORMAT_D32_FLOAT)
 			.SetCullMode(D3D12_CULL_MODE_NONE)
@@ -34,6 +34,8 @@ void DxRenderer::AddModel(const std::filesystem::path& path) { m_models.emplace_
 
 void DxRenderer::Render()
 {
+	m_renderPipeline.HotReload();
+
 	// Update meshlet debug mode with input
 	if (m_device->GetInput().GetKeyboardKeyOnce(Key::D1))
 		m_meshletDebugMode = MeshletDebugMode::None;

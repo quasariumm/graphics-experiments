@@ -74,7 +74,7 @@ DxDevice::DxDevice(const int width, const int height, const LPCSTR title, D3D_FE
 {
 	if (args.size() != 0)
 		ParseArguments(args);
-	
+
 	// Needed for WIC textures
 	CheckHR(CoInitializeEx(nullptr, COINIT_MULTITHREADED));
 
@@ -278,8 +278,10 @@ void DxDevice::EndFrame()
 	m_deltaTime = std::chrono::duration<float>(Clock::now() - m_lastFrameTime).count();
 }
 
+void DxDevice::Flush() { m_deviceResources.WaitForGpu(); }
+
 void DxDevice::ParseArguments(const std::span<char*>& args)
-{	
+{
 	for (const char* arg : args)
 	{
 		/*
@@ -301,7 +303,7 @@ void DxDevice::ParseArguments(const std::span<char*>& args)
 		else if (std::strcmp(arg, "--keep-scratch-resources") == 0)
 			m_keepScratchResources = 1;
 	}
-	
+
 	// Log changes
 	switch (m_debugLayerMode)
 	{
@@ -321,7 +323,7 @@ void DxDevice::ParseArguments(const std::span<char*>& args)
 		Log::Info("D3D12 Debug Layer Mode: Enabled (Only basic debug info)");
 		break;
 	}
-	
+
 	if (m_keepScratchResources)
 		Log::Info("Keeping scratch resources registered in the device alive");
 }

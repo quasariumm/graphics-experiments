@@ -1,9 +1,9 @@
-#define TEX_ALBEDO      0
-#define TEX_NORMAL      1
-#define TEX_EMISSIVE    2
-#define TEX_OCCLUSION   3
+static const int TEX_ALBEDO    = 0;
+static const int TEX_NORMAL    = 1;
+static const int TEX_EMISSIVE  = 2;
+static const int TEX_OCCLUSION = 3;
 // m_texIndices2
-#define TEX_ROUGH_METAL 0
+static const int TEX_ROUGH_METAL = 0;
 
 struct ShaderLight
 {
@@ -42,15 +42,14 @@ struct ShaderMaterial
     int4 m_texIndices2;
 	
     uint m_flags;
-    uint m_debugMode;
-    uint2 m_padding;
+    uint3 m_padding;
 };
 
 struct ShaderCamera
 {
-    column_major float4x4 m_viewProjectionMatrix;
-    column_major float4x4 m_prevViewProjectionMatrix;
-    column_major float4x4 m_viewMatrix;
+    float4x4 m_viewProjectionMatrix;
+    float4x4 m_prevViewProjectionMatrix;
+    float4x4 m_viewMatrix;
     float3 m_cameraPosition;
 
     float m_nearPlane;
