@@ -80,7 +80,13 @@ public:
 	explicit DxTexture(const DxDevice& device, const std::byte* data, std::size_t size, bool generateMips = true,
 					   D3D12_RESOURCE_FLAGS additionalFlags = D3D12_RESOURCE_FLAG_NONE);
 
+	virtual void Destroy();
 	~DxTexture() override;
+
+	DxTexture(const DxTexture& other);
+	DxTexture& operator=(const DxTexture& other);
+	DxTexture(DxTexture&& other) noexcept;
+	DxTexture& operator=(DxTexture&& other) noexcept;
 
 	ID3D12Resource* GetResource() const override;
 	ID3D12Resource* operator*() const override;

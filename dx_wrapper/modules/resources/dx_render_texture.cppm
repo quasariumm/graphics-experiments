@@ -71,6 +71,11 @@ public:
 
 	D3D12_CPU_DESCRIPTOR_HANDLE GetRtv() const { return m_rtv; }
 
+	DxRenderTexture(DxRenderTexture&&)				   = default;
+	DxRenderTexture& operator=(DxRenderTexture&&)	   = default;
+	DxRenderTexture(const DxRenderTexture&)			   = delete;
+	DxRenderTexture& operator=(const DxRenderTexture&) = delete;
+
 private:
 
 	void UpdateOrCreateRtv(const DxDevice& device, D3D12_CPU_DESCRIPTOR_HANDLE handle, std::uint32_t mipLevel);

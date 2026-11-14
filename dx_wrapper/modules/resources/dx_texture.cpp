@@ -279,7 +279,7 @@ DxTexture::DxTexture(const DxDevice& device, const std::byte* data, const std::s
 	UpdateOrCreateSrv(device, isCubemap);
 }
 
-DxTexture::~DxTexture()
+void DxTexture::Destroy()
 {
 	if (m_device)
 	{
@@ -287,6 +287,40 @@ DxTexture::~DxTexture()
 		for (const auto uavIdx : m_uavHeapIndices)
 			m_device->GetShaderDescriptorPile().Free(uavIdx, 1);
 	}
+}
+
+DxTexture::~DxTexture() { DxTexture::Destroy(); }
+
+DxTexture::DxTexture(const DxTexture& other) { *this = other; }
+
+DxTexture& DxTexture::operator=(const DxTexture& other)
+{
+	m_textureType = other.m_textureType;
+
+	m_srvHeapIndex = other.m_srvHeapIndex;
+
+	m_uavHeapIndices = other.m_uavHeapIndices;
+	m_uavDescs		 = other.m_uavDescs;
+
+	static_cast<DxResource*>(this)->operator=((const DxResource&)other);
+
+	return *this;
+}
+
+DxTexture::DxTexture(DxTexture&& other) noexcept { *this = std::move(other); }
+
+DxTexture& DxTexture::operator=(DxTexture&& other) noexcept
+{
+	m_textureType = std::move(other.m_textureType);
+
+	m_srvHeapIndex = std::move(other.m_srvHeapIndex);
+
+	m_uavHeapIndices = std::move(other.m_uavHeapIndices);
+	m_uavDescs		 = std::move(other.m_uavDescs);
+
+	static_cast<DxResource*>(this)->operator=((DxResource&&)other);
+
+	return *this;
 }
 
 ID3D12Resource* DxTexture::GetResource() const { return m_resource.Get(); }

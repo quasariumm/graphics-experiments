@@ -1,4 +1,5 @@
 ﻿/.idea
+/assets
 /cmake-build-*
 /build
 imgui.ini

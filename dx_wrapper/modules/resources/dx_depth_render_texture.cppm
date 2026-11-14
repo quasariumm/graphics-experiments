@@ -72,10 +72,16 @@ public:
 
 	D3D12_CPU_DESCRIPTOR_HANDLE GetDsv() const { return m_dsv; }
 
+	DxDepthRenderTexture(DxDepthRenderTexture&&)				 = default;
+	DxDepthRenderTexture& operator=(DxDepthRenderTexture&&)		 = default;
+	DxDepthRenderTexture(const DxDepthRenderTexture&)			 = delete;
+	DxDepthRenderTexture& operator=(const DxDepthRenderTexture&) = delete;
+
 private:
 
-	void UpdateOrCreateDsv(const DxDevice& device, TextureType type, DXGI_FORMAT format, std::uint32_t depth, bool update = false);
-	
+	void UpdateOrCreateDsv(const DxDevice& device, TextureType type, DXGI_FORMAT format, std::uint32_t depth,
+						   bool update = false);
+
 	void DerivedUpdateDescriptors(const DxDevice& device) override;
 
 	DxDescriptorHeap			  m_dsvHeap;
