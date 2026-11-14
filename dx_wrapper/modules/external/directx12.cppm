@@ -417,6 +417,7 @@ export using ::CD3DX12_RESOURCE_DESC;
 
 export using ::D3D12_CLEAR_VALUE;
 export using ::CD3DX12_CLEAR_VALUE;
+export using ::D3D12_DEPTH_STENCIL_VALUE;
 export using ::D3D12_SUBRESOURCE_DATA;
 
 export using ::D3D12_TEXTURE_COPY_LOCATION;

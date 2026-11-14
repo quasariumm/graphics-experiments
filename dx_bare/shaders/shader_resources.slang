@@ -5,6 +5,11 @@ static const int TEX_OCCLUSION = 3;
 // m_texIndices2
 static const int TEX_ROUGH_METAL = 0;
 
+[ForceInline] DescriptorHandle<T> GetDescriptor<T: IOpaqueDescriptor>(int index)
+{
+    return DescriptorHandle<T>(uint2(uint(index), 0u));
+}
+
 struct ShaderLight
 {
     float3 m_position;

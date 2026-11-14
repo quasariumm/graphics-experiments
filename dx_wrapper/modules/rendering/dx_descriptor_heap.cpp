@@ -85,7 +85,7 @@ D3D12_GPU_DESCRIPTOR_HANDLE DxDescriptorHeap::WriteDescriptors(ID3D12Device5* de
 D3D12_GPU_DESCRIPTOR_HANDLE DxDescriptorHeap::WriteDescriptors(ID3D12Device5* device, const std::uint32_t offsetIntoHeap,
 															   const D3D12_CPU_DESCRIPTOR_HANDLE* pDescriptors,
 															   const std::uint32_t				  descriptorCount) const
-{ return WriteDescriptors(device, offsetIntoHeap, descriptorCount, pDescriptors, &descriptorCount, 1); }
+{ return WriteDescriptors(device, offsetIntoHeap, descriptorCount, pDescriptors, nullptr, descriptorCount); }
 
 D3D12_GPU_DESCRIPTOR_HANDLE DxDescriptorHeap::GetFirstGpuHandle() const noexcept
 {

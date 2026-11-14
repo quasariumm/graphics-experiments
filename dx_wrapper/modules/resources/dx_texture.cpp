@@ -212,11 +212,12 @@ DxTexture::DxTexture(const DxDevice& device, TextureType type, DXGI_FORMAT forma
 
 	const CD3DX12_HEAP_PROPERTIES heapProp{D3D12_HEAP_TYPE_DEFAULT};
 
+	const auto clearValue = GetOptimalClearValue(texDesc);
 	CheckHR(device->CreateCommittedResource(&heapProp,
 											D3D12_HEAP_FLAG_NONE,
 											&texDesc,
 											D3D12_RESOURCE_STATE_ALL_SHADER_RESOURCE,
-											nullptr,
+											clearValue ? &*clearValue : nullptr,
 											GetIID(m_resource),
 											GetPPV(m_resource)));
 
@@ -364,11 +365,12 @@ void DxTexture::ResizeClear(const DxDevice& device, std::uint32_t width, std::ui
 
 	SetState(D3D12_RESOURCE_STATE_ALL_SHADER_RESOURCE);
 
+	const auto clearValue = GetOptimalClearValue(desc);
 	CheckHR(device->CreateCommittedResource(&heapProp,
 											D3D12_HEAP_FLAG_NONE,
 											&desc,
 											D3D12_RESOURCE_STATE_ALL_SHADER_RESOURCE,
-											nullptr,
+											clearValue ? &*clearValue : nullptr,
 											GetIID(m_resource.GetAddressOf()),
 											GetPPV(m_resource.GetAddressOf())));
 
@@ -550,3 +552,23 @@ void DxTexture::UpdateOrCreateUav(const DxDevice& device, std::uint32_t mip, std
 
 	device->CreateUnorderedAccessView(GetResource(), nullptr, &uavDesc, uav);
 }
+
+std::optional<D3D12_CLEAR_VALUE> DxTexture::GetOptimalClearValue(const D3D12_RESOURCE_DESC& desc)
+{
+	if (desc.Dimension == D3D12_RESOURCE_DIMENSION_BUFFER)
+		return std::nullopt;
+
+	if ((desc.Flags & (D3D12_RESOURCE_FLAG_ALLOW_DEPTH_STENCIL | D3D12_RESOURCE_FLAG_ALLOW_RENDER_TARGET)) == 0)
+		return std::nullopt;
+
+	static constexpr float black[] = {0.f, 0.f, 0.f, 1.f};
+
+	D3D12_CLEAR_VALUE clearValue{};
+	clearValue.Format = desc.Format;
+	if (IsFormatDepthStencil(desc.Format))
+		clearValue.DepthStencil = D3D12_DEPTH_STENCIL_VALUE{1.f, 0};
+	else
+		std::memcpy(clearValue.Color, black, sizeof(black));
+	return clearValue;
+}
+

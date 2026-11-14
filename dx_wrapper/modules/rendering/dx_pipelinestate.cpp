@@ -147,9 +147,9 @@ DxPipelineState& DxPipelineState::SetPrimitiveTopology(const D3D12_PRIMITIVE_TOP
 
 void DxPipelineState::Finalize(DxDevice& device, const DxRootSignature& rootSignature, const std::string& name)
 {
-	m_device = &device;
+	m_device		= &device;
 	m_rootSignature = &rootSignature;
-	m_name = name;
+	m_name			= name;
 
 	// Create Input Layout
 	std::vector<D3D12_INPUT_ELEMENT_DESC> inputLayout;
@@ -174,120 +174,121 @@ void DxPipelineState::Finalize(DxDevice& device, const DxRootSignature& rootSign
 	if (m_pipelineState)
 		device.Flush();
 
-	std::visit(
-			Overload{[&](const GraphicsPipeline& shaders)
-					 {
-						 // Graphics pipeline (Vertex -> [Hull] -> [Domain] -> [Geometry] -> [Pixel])
-						 D3D12_GRAPHICS_PIPELINE_STATE_DESC psoDesc{};
-						 psoDesc.pRootSignature = *rootSignature;
-						 psoDesc.InputLayout	= {inputLayout.data(), static_cast<UINT>(inputLayout.size())};
+	std::visit(Overload{[&](const GraphicsPipeline& shaders)
+						{
+							// Graphics pipeline (Vertex -> [Hull] -> [Domain] -> [Geometry] -> [Pixel])
+							D3D12_GRAPHICS_PIPELINE_STATE_DESC psoDesc{};
+							psoDesc.pRootSignature = *rootSignature;
+							psoDesc.InputLayout	   = {inputLayout.data(), static_cast<UINT>(inputLayout.size())};
 
-						 // Shaders
-						 psoDesc.VS = GetShaderBlob(shaders.m_vertexShader);
-						 psoDesc.HS = GetShaderBlob(shaders.m_hullShader);
-						 psoDesc.DS = GetShaderBlob(shaders.m_domainShader);
-						 psoDesc.GS = GetShaderBlob(shaders.m_geometryShader);
-						 psoDesc.PS = GetShaderBlob(shaders.m_pixelShader);
-						 // Other
-						 psoDesc.RasterizerState		  = CD3DX12_RASTERIZER_DESC{D3D12_DEFAULT};
-						 psoDesc.RasterizerState.CullMode = m_params.m_cullMode;
+							// Shaders
+							psoDesc.VS = GetShaderBlob(shaders.m_vertexShader);
+							psoDesc.HS = GetShaderBlob(shaders.m_hullShader);
+							psoDesc.DS = GetShaderBlob(shaders.m_domainShader);
+							psoDesc.GS = GetShaderBlob(shaders.m_geometryShader);
+							psoDesc.PS = GetShaderBlob(shaders.m_pixelShader);
+							// Other
+							psoDesc.RasterizerState						  = CD3DX12_RASTERIZER_DESC{D3D12_DEFAULT};
+							psoDesc.RasterizerState.CullMode			  = m_params.m_cullMode;
+							psoDesc.RasterizerState.FrontCounterClockwise = TRUE;
 
-						 psoDesc.BlendState = CD3DX12_BLEND_DESC{D3D12_DEFAULT};
-						 if (m_params.m_blend)
-						 {
-							 psoDesc.BlendState.AlphaToCoverageEnable				  = TRUE;
-							 psoDesc.BlendState.IndependentBlendEnable				  = FALSE;
-							 psoDesc.BlendState.RenderTarget[0].BlendEnable			  = TRUE;
-							 psoDesc.BlendState.RenderTarget[0].SrcBlend			  = D3D12_BLEND_SRC_ALPHA;
-							 psoDesc.BlendState.RenderTarget[0].DestBlend			  = D3D12_BLEND_INV_SRC_ALPHA;
-							 psoDesc.BlendState.RenderTarget[0].BlendOp				  = D3D12_BLEND_OP_ADD;
-							 psoDesc.BlendState.RenderTarget[0].RenderTargetWriteMask = D3D12_COLOR_WRITE_ENABLE_ALL;
-						 }
+							psoDesc.BlendState = CD3DX12_BLEND_DESC{D3D12_DEFAULT};
+							if (m_params.m_blend)
+							{
+								psoDesc.BlendState.AlphaToCoverageEnable				 = TRUE;
+								psoDesc.BlendState.IndependentBlendEnable				 = FALSE;
+								psoDesc.BlendState.RenderTarget[0].BlendEnable			 = TRUE;
+								psoDesc.BlendState.RenderTarget[0].SrcBlend				 = D3D12_BLEND_SRC_ALPHA;
+								psoDesc.BlendState.RenderTarget[0].DestBlend			 = D3D12_BLEND_INV_SRC_ALPHA;
+								psoDesc.BlendState.RenderTarget[0].BlendOp				 = D3D12_BLEND_OP_ADD;
+								psoDesc.BlendState.RenderTarget[0].RenderTargetWriteMask = D3D12_COLOR_WRITE_ENABLE_ALL;
+							}
 
-						 psoDesc.DepthStencilState = CD3DX12_DEPTH_STENCIL_DESC{D3D12_DEFAULT};
+							psoDesc.DepthStencilState = CD3DX12_DEPTH_STENCIL_DESC{D3D12_DEFAULT};
 
-						 if (!m_params.m_depthTesting)
-							 psoDesc.DepthStencilState.DepthEnable = FALSE;
+							if (!m_params.m_depthTesting)
+								psoDesc.DepthStencilState.DepthEnable = FALSE;
 
-						 psoDesc.SampleMask			   = std::numeric_limits<std::uint32_t>::max();
-						 psoDesc.PrimitiveTopologyType = m_params.m_primitiveTopology;
+							psoDesc.SampleMask			  = std::numeric_limits<std::uint32_t>::max();
+							psoDesc.PrimitiveTopologyType = m_params.m_primitiveTopology;
 
-						 psoDesc.NumRenderTargets = static_cast<UINT>(m_renderTargets.size());
-						 std::memcpy(&psoDesc.RTVFormats[0],
-									 m_renderTargets.data(),
-									 m_renderTargets.size() * sizeof(DXGI_FORMAT));
+							psoDesc.NumRenderTargets = static_cast<UINT>(m_renderTargets.size());
+							std::memcpy(&psoDesc.RTVFormats[0],
+										m_renderTargets.data(),
+										m_renderTargets.size() * sizeof(DXGI_FORMAT));
 
-						 psoDesc.DSVFormat			= m_depthFormat;
-						 psoDesc.SampleDesc.Count	= 1;
-						 psoDesc.SampleDesc.Quality = 0;
+							psoDesc.DSVFormat		   = m_depthFormat;
+							psoDesc.SampleDesc.Count   = 1;
+							psoDesc.SampleDesc.Quality = 0;
 
-						 CheckHR(device.GetDXDevice()->CreateGraphicsPipelineState(&psoDesc,
-																				   GetIID(m_pipelineState),
-																				   GetPPV(m_pipelineState)));
-					 },
-					 [&](const ComputePipeline& shader)
-					 {
-						 D3D12_COMPUTE_PIPELINE_STATE_DESC psoDesc{};
-						 psoDesc.pRootSignature = *rootSignature;
-						 psoDesc.CS				= GetShaderBlob(shader.m_computeShader);
+							CheckHR(device.GetDXDevice()->CreateGraphicsPipelineState(&psoDesc,
+																					  GetIID(m_pipelineState),
+																					  GetPPV(m_pipelineState)));
+						},
+						[&](const ComputePipeline& shader)
+						{
+							D3D12_COMPUTE_PIPELINE_STATE_DESC psoDesc{};
+							psoDesc.pRootSignature = *rootSignature;
+							psoDesc.CS			   = GetShaderBlob(shader.m_computeShader);
 
-						 CheckHR(device.GetDXDevice()->CreateComputePipelineState(&psoDesc,
-																				  GetIID(m_pipelineState),
-																				  GetPPV(m_pipelineState)));
-					 },
-					 [&](const MeshPipeline& shaders)
-					 {
-						 D3DX12_MESH_SHADER_PIPELINE_STATE_DESC psoDesc{};
+							CheckHR(device.GetDXDevice()->CreateComputePipelineState(&psoDesc,
+																					 GetIID(m_pipelineState),
+																					 GetPPV(m_pipelineState)));
+						},
+						[&](const MeshPipeline& shaders)
+						{
+							D3DX12_MESH_SHADER_PIPELINE_STATE_DESC psoDesc{};
 
-						 psoDesc.pRootSignature = *rootSignature;
+							psoDesc.pRootSignature = *rootSignature;
 
-						 psoDesc.AS = GetShaderBlob(shaders.m_amplificationShader);
-						 psoDesc.MS = GetShaderBlob(shaders.m_meshShader);
-						 psoDesc.PS = GetShaderBlob(shaders.m_pixelShader);
+							psoDesc.AS = GetShaderBlob(shaders.m_amplificationShader);
+							psoDesc.MS = GetShaderBlob(shaders.m_meshShader);
+							psoDesc.PS = GetShaderBlob(shaders.m_pixelShader);
 
-						 // Normal graphics stuff
-						 psoDesc.RasterizerState		  = CD3DX12_RASTERIZER_DESC{D3D12_DEFAULT};
-						 psoDesc.RasterizerState.CullMode = m_params.m_cullMode;
+							// Normal graphics stuff
+							psoDesc.RasterizerState			 = CD3DX12_RASTERIZER_DESC{D3D12_DEFAULT};
+							psoDesc.RasterizerState.CullMode = m_params.m_cullMode;
+							psoDesc.RasterizerState.FrontCounterClockwise = TRUE;
 
-						 psoDesc.BlendState = CD3DX12_BLEND_DESC{D3D12_DEFAULT};
-						 if (m_params.m_blend)
-						 {
-							 psoDesc.BlendState.AlphaToCoverageEnable				  = TRUE;
-							 psoDesc.BlendState.IndependentBlendEnable				  = FALSE;
-							 psoDesc.BlendState.RenderTarget[0].BlendEnable			  = TRUE;
-							 psoDesc.BlendState.RenderTarget[0].SrcBlend			  = D3D12_BLEND_SRC_ALPHA;
-							 psoDesc.BlendState.RenderTarget[0].DestBlend			  = D3D12_BLEND_INV_SRC_ALPHA;
-							 psoDesc.BlendState.RenderTarget[0].BlendOp				  = D3D12_BLEND_OP_ADD;
-							 psoDesc.BlendState.RenderTarget[0].RenderTargetWriteMask = D3D12_COLOR_WRITE_ENABLE_ALL;
-						 }
+							psoDesc.BlendState = CD3DX12_BLEND_DESC{D3D12_DEFAULT};
+							if (m_params.m_blend)
+							{
+								psoDesc.BlendState.AlphaToCoverageEnable				 = TRUE;
+								psoDesc.BlendState.IndependentBlendEnable				 = FALSE;
+								psoDesc.BlendState.RenderTarget[0].BlendEnable			 = TRUE;
+								psoDesc.BlendState.RenderTarget[0].SrcBlend				 = D3D12_BLEND_SRC_ALPHA;
+								psoDesc.BlendState.RenderTarget[0].DestBlend			 = D3D12_BLEND_INV_SRC_ALPHA;
+								psoDesc.BlendState.RenderTarget[0].BlendOp				 = D3D12_BLEND_OP_ADD;
+								psoDesc.BlendState.RenderTarget[0].RenderTargetWriteMask = D3D12_COLOR_WRITE_ENABLE_ALL;
+							}
 
-						 psoDesc.DepthStencilState = CD3DX12_DEPTH_STENCIL_DESC{D3D12_DEFAULT};
+							psoDesc.DepthStencilState = CD3DX12_DEPTH_STENCIL_DESC{D3D12_DEFAULT};
 
-						 if (!m_params.m_depthTesting)
-							 psoDesc.DepthStencilState.DepthEnable = FALSE;
+							if (!m_params.m_depthTesting)
+								psoDesc.DepthStencilState.DepthEnable = FALSE;
 
-						 psoDesc.SampleMask			   = std::numeric_limits<std::uint32_t>::max();
+							psoDesc.SampleMask = std::numeric_limits<std::uint32_t>::max();
 
-						 psoDesc.NumRenderTargets = static_cast<UINT>(m_renderTargets.size());
-						 std::memcpy(&psoDesc.RTVFormats[0],
-									 m_renderTargets.data(),
-									 m_renderTargets.size() * sizeof(DXGI_FORMAT));
+							psoDesc.NumRenderTargets = static_cast<UINT>(m_renderTargets.size());
+							std::memcpy(&psoDesc.RTVFormats[0],
+										m_renderTargets.data(),
+										m_renderTargets.size() * sizeof(DXGI_FORMAT));
 
-						 psoDesc.DSVFormat			= m_depthFormat;
-						 psoDesc.SampleDesc.Count	= 1;
-						 psoDesc.SampleDesc.Quality = 0;
+							psoDesc.DSVFormat		   = m_depthFormat;
+							psoDesc.SampleDesc.Count   = 1;
+							psoDesc.SampleDesc.Quality = 0;
 
-					 	 auto psoStream = CD3DX12_PIPELINE_STATE_STREAM2(psoDesc);
+							auto psoStream = CD3DX12_PIPELINE_STATE_STREAM2(psoDesc);
 
-						 D3D12_PIPELINE_STATE_STREAM_DESC streamDesc = {};
-						 streamDesc.SizeInBytes						 = sizeof(psoStream);
-						 streamDesc.pPipelineStateSubobjectStream	 = &psoStream;
+							D3D12_PIPELINE_STATE_STREAM_DESC streamDesc = {};
+							streamDesc.SizeInBytes						= sizeof(psoStream);
+							streamDesc.pPipelineStateSubobjectStream	= &psoStream;
 
-						 CheckHR(device.GetDXDevice()->CreatePipelineState(&streamDesc,
-																		   GetIID(m_pipelineState),
-																		   GetPPV(m_pipelineState)));
-					 }},
-			m_shaders);
+							CheckHR(device.GetDXDevice()->CreatePipelineState(&streamDesc,
+																			  GetIID(m_pipelineState),
+																			  GetPPV(m_pipelineState)));
+						}},
+			   m_shaders);
 
 	if (!name.empty())
 	{

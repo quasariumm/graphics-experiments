@@ -66,7 +66,7 @@ float4 main(MSOut IN) : SV_Target
 	// Base Color texture
 	if (Material32C.m_texIndices1[TEX_ALBEDO] != -1)
 	{
-		Texture2D<float4> tex = ResourceDescriptorHeap[Material32C.m_texIndices1[TEX_ALBEDO]];
+        let tex = GetDescriptor<Texture2D<float4>>(Material32C.m_texIndices1[TEX_ALBEDO]);
 		albedo *= tex.Sample(SSLinearWrap, IN.Uv0);
 	}
 
@@ -77,7 +77,7 @@ float4 main(MSOut IN) : SV_Target
 	// PBR Texture
 	if (Material32C.m_texIndices2[TEX_ROUGH_METAL] != -1)
 	{
-		Texture2D<float4> tex		= ResourceDescriptorHeap[Material32C.m_texIndices2[TEX_ROUGH_METAL]];
+        let tex = GetDescriptor<Texture2D<float4>>(Material32C.m_texIndices2[TEX_ROUGH_METAL]);
 		float2			  texSample = tex.Sample(SSLinearWrap, IN.Uv0).gb;
 		roughness *= texSample.x;
 		metallic *= texSample.y;
@@ -86,7 +86,7 @@ float4 main(MSOut IN) : SV_Target
 	// Normal mapping
 	if (Material32C.m_texIndices1[TEX_NORMAL] != -1)
 	{
-		Texture2D<float3> tex = ResourceDescriptorHeap[Material32C.m_texIndices1[TEX_NORMAL]];
+        let tex = GetDescriptor<Texture2D<float3>>(Material32C.m_texIndices1[TEX_NORMAL]);
 
 		float3 vNormal	  = normalize(IN.Normal);
 		float3 vTangent	  = normalize(IN.Tangent.xyz);
@@ -103,14 +103,14 @@ float4 main(MSOut IN) : SV_Target
 	// Emissive
 	if (Material32C.m_texIndices1[TEX_EMISSIVE] != -1)
 	{
-		Texture2D<float3> tex = ResourceDescriptorHeap[Material32C.m_texIndices1[TEX_EMISSIVE]];
+        let tex = GetDescriptor<Texture2D<float3>>(Material32C.m_texIndices1[TEX_EMISSIVE]);
 		emissive *= tex.Sample(SSLinearWrap, IN.Uv0).rgb;
 	}
 
 	// Occlusion
 	if (Material32C.m_texIndices1[TEX_OCCLUSION] != -1)
 	{
-		Texture2D<float> tex = ResourceDescriptorHeap[Material32C.m_texIndices1[TEX_OCCLUSION]];
+		let tex = GetDescriptor<Texture2D<float>>(Material32C.m_texIndices1[TEX_OCCLUSION]);
 		occlusion *= tex.Sample(SSLinearWrap, IN.Uv0);
 	}
 

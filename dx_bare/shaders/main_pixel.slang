@@ -53,7 +53,7 @@ float4 main(PSIn IN) : SV_Target
     // Base Color texture
     if (MaterialC.m_texIndices1[TEX_ALBEDO] != -1)
     {
-        Texture2D<float4> tex = ResourceDescriptorHeap[MaterialC.m_texIndices1[TEX_ALBEDO]];
+        let tex = GetDescriptor<Texture2D<float4>>(MaterialC.m_texIndices1[TEX_ALBEDO]);
         albedo *= tex.Sample(SSLinearWrap, IN.Uv0);
     }
 
@@ -64,7 +64,7 @@ float4 main(PSIn IN) : SV_Target
     // PBR Texture
     if (MaterialC.m_texIndices2[TEX_ROUGH_METAL] != -1)
     {
-        Texture2D<float4> tex = ResourceDescriptorHeap[MaterialC.m_texIndices2[TEX_ROUGH_METAL]];
+        let tex = GetDescriptor<Texture2D<float4>>(MaterialC.m_texIndices2[TEX_ROUGH_METAL]);
         float2 texSample = tex.Sample(SSLinearWrap, IN.Uv0).gb;
         roughness *= texSample.x;
         metallic *= texSample.y;
@@ -73,7 +73,7 @@ float4 main(PSIn IN) : SV_Target
     // Normal mapping
     if (MaterialC.m_texIndices1[TEX_NORMAL] != -1)
     {
-        Texture2D<float3> tex = ResourceDescriptorHeap[MaterialC.m_texIndices1[TEX_NORMAL]];
+        let tex = GetDescriptor<Texture2D<float3>>(MaterialC.m_texIndices1[TEX_NORMAL]);
         
         float3 vNormal = normalize(IN.Normal);
         float3 vTangent = normalize(IN.Tangent.xyz);
@@ -90,14 +90,14 @@ float4 main(PSIn IN) : SV_Target
     // Emissive
     if (MaterialC.m_texIndices1[TEX_EMISSIVE] != -1)
     {
-        Texture2D<float3> tex = ResourceDescriptorHeap[MaterialC.m_texIndices1[TEX_EMISSIVE]];
+        let tex = GetDescriptor<Texture2D<float3>>(MaterialC.m_texIndices1[TEX_EMISSIVE]);
         emissive *= tex.Sample(SSLinearWrap, IN.Uv0).rgb;
     }
 
     // Occlusion
     if (MaterialC.m_texIndices1[TEX_OCCLUSION] != -1)
     {
-        Texture2D<float> tex = ResourceDescriptorHeap[MaterialC.m_texIndices1[TEX_OCCLUSION]];
+        let tex = GetDescriptor<Texture2D<float>>(MaterialC.m_texIndices1[TEX_OCCLUSION]);
         occlusion *= tex.Sample(SSLinearWrap, IN.Uv0);
     }
 
@@ -134,4 +134,5 @@ float4 main(PSIn IN) : SV_Target
     radiance += CalculateDirectionalLight(fillLight, wo, normal, albedo.rgb, roughness, metallic);
     
     return float4(max(radiance * occlusion, 0.0), 1.0);
+    // return float4(float3(metallic), 1.0);
 }

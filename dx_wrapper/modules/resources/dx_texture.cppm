@@ -153,7 +153,8 @@ protected:
 	virtual void DerivedUpdateDescriptors(const DxDevice&) {}
 
 private:
-	
+
+	static std::optional<D3D12_CLEAR_VALUE> GetOptimalClearValue(const D3D12_RESOURCE_DESC& desc);
 
 	/** Since I don't have a singleton, I need this to de-allocate the descriptor indices */
 	const DxDevice* m_device = nullptr;
