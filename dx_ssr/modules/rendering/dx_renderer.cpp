@@ -1,0 +1,229 @@
+﻿module;
+
+module dx_ssr.rendering.dx_renderer;
+import std;
+import dx_wrapper.external.directx12;
+import dx_wrapper.core.camera;
+import dx_wrapper.external.glm;
+import dx_wrapper.resources.dx_texture;
+
+DxSsrRenderer::DxSsrRenderer(DxDevice* device)
+	: m_device{device}, m_gBuffer1{*m_device,
+								   TextureType::D2,
+								   DXGI_FORMAT_R32G32B32A32_FLOAT,
+								   static_cast<std::uint32_t>(m_device->GetWidth()),
+								   static_cast<std::uint32_t>(m_device->GetHeight()),
+								   1,
+								   false,
+								   true},
+	  m_gBuffer2{*m_device,
+				 TextureType::D2,
+				 DXGI_FORMAT_R8G8B8A8_UNORM,
+				 static_cast<std::uint32_t>(m_device->GetWidth()),
+				 static_cast<std::uint32_t>(m_device->GetHeight()),
+				 1,
+				 false,
+				 true},
+	  m_gBuffer3{*m_device,
+				 TextureType::D2,
+				 DXGI_FORMAT_R16G16_FLOAT,
+				 static_cast<std::uint32_t>(m_device->GetWidth()),
+				 static_cast<std::uint32_t>(m_device->GetHeight()),
+				 1,
+				 false,
+				 true},
+	  m_gBuffer4{*m_device,
+				 TextureType::D2,
+				 DXGI_FORMAT_R11G11B10_FLOAT,
+				 static_cast<std::uint32_t>(m_device->GetWidth()),
+				 static_cast<std::uint32_t>(m_device->GetHeight()),
+				 1,
+				 false,
+				 true}
+{
+	m_camera = Camera{m_device};
+	m_camera.GetTransform().SetPosition(glm::vec3{0, 0, 4});
+
+	m_cameraConstBuffer = DxConstBuffer<CameraConstBuffer>{*m_device, nullptr, ConstBufferType::Static};
+
+	m_gBuffersHeap = DxDescriptorHeap{m_device->GetDXDevice(), 4uz};
+
+	const DxRenderTexture* gBuffers[] = {&m_gBuffer1, &m_gBuffer2, &m_gBuffer3, &m_gBuffer4};
+	for (const auto& [i, gBuffer] : std::views::enumerate(gBuffers))
+	{
+		const auto handle = m_gBuffersHeap.GetCpuHandleAt(i);
+		const auto srvDesc = CD3DX12_SHADER_RESOURCE_VIEW_DESC::Tex2D(gBuffer->GetFormat());
+		m_device->GetDXDevice()->CreateShaderResourceView(gBuffer->GetResource(), &srvDesc, handle);
+	}
+
+	InitGBufferPipeline();
+	InitLightingPipeline();
+}
+
+void DxSsrRenderer::AddModel(const std::filesystem::path& path) { m_models.emplace_back(*m_device, path); }
+
+void DxSsrRenderer::Render()
+{
+	/*
+	 * Setup
+	 */
+	m_gBufferPipeline.HotReload();
+	m_renderPipeline.HotReload();
+
+	auto* commandList = m_device->GetDXDirectComList();
+
+	const auto rtv = m_device->GetRTV();
+	const auto dsv = m_device->GetDSV();
+
+	static constexpr float rt_clear_color[4] = {0.0f, 0.0f, 0.0f, 1.0f};
+	commandList->ClearRenderTargetView(rtv, rt_clear_color, 0, nullptr);
+	commandList->ClearDepthStencilView(dsv, D3D12_CLEAR_FLAG_DEPTH, 1.f, 0, 0, nullptr);
+
+	m_gBuffer1.Transition(commandList, D3D12_RESOURCE_STATE_RENDER_TARGET);
+	m_gBuffer2.Transition(commandList, D3D12_RESOURCE_STATE_RENDER_TARGET);
+	m_gBuffer3.Transition(commandList, D3D12_RESOURCE_STATE_RENDER_TARGET);
+	m_gBuffer4.Transition(commandList, D3D12_RESOURCE_STATE_RENDER_TARGET);
+
+	static constexpr float g_buffer_clear_color[4] = {0.0f, 0.0f, 0.0f, 0.0f};
+	commandList->ClearRenderTargetView(m_gBuffer1.GetRtv(), g_buffer_clear_color, 0, nullptr);
+	commandList->ClearRenderTargetView(m_gBuffer2.GetRtv(), g_buffer_clear_color, 0, nullptr);
+	commandList->ClearRenderTargetView(m_gBuffer3.GetRtv(), g_buffer_clear_color, 0, nullptr);
+	commandList->ClearRenderTargetView(m_gBuffer4.GetRtv(), g_buffer_clear_color, 0, nullptr);
+
+	/*
+	 * G-buffer pass
+	 */
+	commandList->SetGraphicsRootSignature(*m_gBufferRootSig);
+	commandList->SetPipelineState(*m_gBufferPipeline);
+
+	const D3D12_CPU_DESCRIPTOR_HANDLE render_targets[] = {m_gBuffer1.GetRtv(),
+														  m_gBuffer2.GetRtv(),
+														  m_gBuffer3.GetRtv(),
+														  m_gBuffer4.GetRtv()};
+
+	commandList->OMSetRenderTargets(std::extent_v<decltype(render_targets)>, render_targets, FALSE, &dsv);
+	commandList->IASetPrimitiveTopology(D3D10_PRIMITIVE_TOPOLOGY_TRIANGLELIST);
+
+	m_camera.UpdateShaderCamera();
+	CameraConstBuffer cameraCb = {m_camera.GetShaderCamera(), {glm::vec4{0.f}}};
+
+	m_cameraConstBuffer.Bind(*m_device, std::move(cameraCb), 0);
+
+	for (const auto& model : m_models)
+	{
+		for (const auto& node : model.GetNodes())
+		{
+			if (!node->m_mesh)
+				continue;
+
+			const auto& mesh = node->m_mesh;
+			for (const auto& primitive : mesh->m_primitives)
+			{
+				primitive.Bind(*m_device, 0);
+
+				const auto& material = primitive.GetMaterial();
+				if (material)
+				{
+					ShaderMaterial shaderMaterial;
+					CompileShaderMaterial(*material, shaderMaterial);
+					commandList->SetGraphicsRoot32BitConstants(1, sizeof(ShaderMaterial) / sizeof(DWORD32), &shaderMaterial, 0);
+				}
+
+				ShaderTransform shaderTransform;
+				shaderTransform.m_worldMatrix = node->m_transform.GetWorldTransform();
+				shaderTransform.m_normalMatrix =
+						glm::mat4{glm::mat3{glm::transpose(glm::inverse(shaderTransform.m_worldMatrix))}};
+				commandList->SetGraphicsRoot32BitConstants(2, sizeof(ShaderTransform) / sizeof(DWORD32), &shaderTransform, 0);
+
+				commandList->DrawIndexedInstanced(primitive.GetIndices().size(), 1, 0, 0, 0);
+			}
+		}
+	}
+
+	/*
+	 * Lighting pass
+	 */
+	m_gBuffer1.Transition(commandList, D3D12_RESOURCE_STATE_ALL_SHADER_RESOURCE);
+	m_gBuffer2.Transition(commandList, D3D12_RESOURCE_STATE_ALL_SHADER_RESOURCE);
+	m_gBuffer3.Transition(commandList, D3D12_RESOURCE_STATE_ALL_SHADER_RESOURCE);
+	m_gBuffer4.Transition(commandList, D3D12_RESOURCE_STATE_ALL_SHADER_RESOURCE);
+
+	commandList->SetGraphicsRootSignature(*m_renderRootSig);
+	commandList->SetPipelineState(*m_renderPipeline);
+
+	commandList->OMSetRenderTargets(1, &rtv, FALSE, nullptr);
+
+	ID3D12DescriptorHeap* heaps[] = {m_gBuffersHeap.Heap()};
+	commandList->SetDescriptorHeaps(1, heaps);
+	commandList->SetGraphicsRootDescriptorTable(0, m_gBuffersHeap.GetFirstGpuHandle());
+	commandList->SetGraphicsRootConstantBufferView(1, m_cameraConstBuffer.GetResource()->GetGPUVirtualAddress());
+
+	commandList->DrawInstanced(3, 1, 0, 0);
+
+	heaps[0] = m_device->GetShaderDescriptorPile().Heap();
+	commandList->SetDescriptorHeaps(1, heaps);
+}
+
+void DxSsrRenderer::CompileShaderMaterial(const GltfMaterial& gltfMaterial, ShaderMaterial& shaderMaterial)
+{
+	shaderMaterial.m_alphaCutoff	   = gltfMaterial.m_alphaCutoff;
+	shaderMaterial.m_emissiveFactor	   = gltfMaterial.m_emissiveFactor;
+	shaderMaterial.m_baseColorFactor   = gltfMaterial.m_baseColorFactor;
+	shaderMaterial.m_metallicFactor	   = gltfMaterial.m_metallicFactor;
+	shaderMaterial.m_roughnessFactor   = gltfMaterial.m_roughnessFactor;
+	shaderMaterial.m_normalScale	   = gltfMaterial.m_normalScale;
+	shaderMaterial.m_occlusionStrength = gltfMaterial.m_occlusionStrength;
+
+	const auto texIdx = gltfMaterial.GetTextureIndices();
+	std::memcpy(&shaderMaterial.m_texIndices, texIdx.data(), 8 * sizeof(std::int32_t));
+
+	shaderMaterial.m_flags = static_cast<std::uint32_t>(gltfMaterial.m_alphaMode);
+	shaderMaterial.m_flags |= gltfMaterial.m_doubleSided ? (1 << 3) : 0;
+}
+
+void DxSsrRenderer::InitGBufferPipeline()
+{
+	m_gBufferRootSig = DxRootSignature{};
+	m_gBufferRootSig.AddConstantBuffer(0); // ShaderCamera
+	m_gBufferRootSig.Add32BitConstants(1, sizeof(ShaderMaterial));
+	m_gBufferRootSig.Add32BitConstants(2, sizeof(ShaderTransform));
+	m_gBufferRootSig.AddSampler(D3D12_FILTER_MIN_MAG_MIP_LINEAR);
+	m_gBufferRootSig.Finalize(*m_device, "G Buffer Root Sig", true);
+
+	m_gBufferPipeline = DxPipelineState{};
+	m_gBufferPipeline.SetVertexShader("shaders/g_buffer_pass.slang", "vs_main");
+	m_gBufferPipeline.SetPixelShader("shaders/g_buffer_pass.slang", "ps_main");
+	m_gBufferPipeline.SetDepthRenderTarget(DXGI_FORMAT_D32_FLOAT);
+	m_gBufferPipeline.AddRenderTarget(DXGI_FORMAT_R32G32B32A32_FLOAT);
+	m_gBufferPipeline.AddRenderTarget(DXGI_FORMAT_R8G8B8A8_UNORM);
+	m_gBufferPipeline.AddRenderTarget(DXGI_FORMAT_R16G16_FLOAT);
+	m_gBufferPipeline.AddRenderTarget(DXGI_FORMAT_R11G11B10_FLOAT);
+
+	m_gBufferPipeline.SetCullMode(D3D12_CULL_MODE_BACK);
+	m_gBufferPipeline.AddVertexInput("POSITION", DXGI_FORMAT_R32G32B32_FLOAT);
+	m_gBufferPipeline.AddVertexInput("PADDING", DXGI_FORMAT_R32_FLOAT);
+	m_gBufferPipeline.AddVertexInput("UV_PRIM", DXGI_FORMAT_R32G32_FLOAT);
+	m_gBufferPipeline.AddVertexInput("UV_SEC", DXGI_FORMAT_R32G32_FLOAT);
+	m_gBufferPipeline.AddVertexInput("NORMAL", DXGI_FORMAT_R32G32B32_FLOAT);
+	m_gBufferPipeline.AddVertexInput("PADDING_TWO", DXGI_FORMAT_R32_FLOAT);
+	m_gBufferPipeline.AddVertexInput("TANGENT", DXGI_FORMAT_R32G32B32A32_FLOAT);
+
+	m_gBufferPipeline.Finalize(*m_device, m_gBufferRootSig, "G Buffer Pass Pipeline");
+}
+
+void DxSsrRenderer::InitLightingPipeline()
+{
+	m_renderRootSig = DxRootSignature{};
+	m_renderRootSig.AddDescriptorRange(D3D12_DESCRIPTOR_RANGE_TYPE_SRV, 0, 4);
+	m_renderRootSig.AddConstantBuffer(0);
+	m_renderRootSig.AddSampler(D3D12_FILTER_MIN_MAG_MIP_LINEAR);
+	m_renderRootSig.Finalize(*m_device, "Lighting Pass Root Sig");
+
+	m_renderPipeline = DxPipelineState{};
+	m_renderPipeline.SetVertexShader("shaders/lighting_pass.slang", "vs_main");
+	m_renderPipeline.SetPixelShader("shaders/lighting_pass.slang", "ps_main");
+	m_renderPipeline.AddRenderTarget(DXGI_FORMAT_R8G8B8A8_UNORM_SRGB);
+	m_renderPipeline.SetCullMode(D3D12_CULL_MODE_NONE);
+	m_renderPipeline.SetDepthTesting(false);
+	m_renderPipeline.Finalize(*m_device, m_renderRootSig, "Lighting Pass Pipeline");
+}
