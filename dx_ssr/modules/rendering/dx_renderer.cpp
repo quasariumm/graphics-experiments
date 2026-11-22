@@ -14,7 +14,7 @@ DxSsrRenderer::DxSsrRenderer(DxDevice* device)
 								   static_cast<std::uint32_t>(m_device->GetWidth()),
 								   static_cast<std::uint32_t>(m_device->GetHeight()),
 								   1,
-								   false,
+								   1,
 								   true},
 	  m_gBuffer2{*m_device,
 				 TextureType::D2,
@@ -22,7 +22,7 @@ DxSsrRenderer::DxSsrRenderer(DxDevice* device)
 				 static_cast<std::uint32_t>(m_device->GetWidth()),
 				 static_cast<std::uint32_t>(m_device->GetHeight()),
 				 1,
-				 false,
+				 1,
 				 true},
 	  m_gBuffer3{*m_device,
 				 TextureType::D2,
@@ -30,7 +30,7 @@ DxSsrRenderer::DxSsrRenderer(DxDevice* device)
 				 static_cast<std::uint32_t>(m_device->GetWidth()),
 				 static_cast<std::uint32_t>(m_device->GetHeight()),
 				 1,
-				 false,
+				 1,
 				 true},
 	  m_gBuffer4{*m_device,
 				 TextureType::D2,
@@ -38,8 +38,16 @@ DxSsrRenderer::DxSsrRenderer(DxDevice* device)
 				 static_cast<std::uint32_t>(m_device->GetWidth()),
 				 static_cast<std::uint32_t>(m_device->GetHeight()),
 				 1,
-				 false,
-				 true}
+				 1,
+				 true},
+	  m_hiZBuffer{*m_device,
+				  TextureType::D2,
+				  DXGI_FORMAT_D32_FLOAT,
+				  static_cast<std::uint32_t>(m_device->GetWidth()),
+				  static_cast<std::uint32_t>(m_device->GetHeight()),
+				  1,
+				  0,
+				  true}
 {
 	m_camera = Camera{m_device};
 	m_camera.GetTransform().SetPosition(glm::vec3{0, 0, 4});
@@ -51,7 +59,7 @@ DxSsrRenderer::DxSsrRenderer(DxDevice* device)
 	const DxRenderTexture* gBuffers[] = {&m_gBuffer1, &m_gBuffer2, &m_gBuffer3, &m_gBuffer4};
 	for (const auto& [i, gBuffer] : std::views::enumerate(gBuffers))
 	{
-		const auto handle = m_gBuffersHeap.GetCpuHandleAt(i);
+		const auto handle  = m_gBuffersHeap.GetCpuHandleAt(i);
 		const auto srvDesc = CD3DX12_SHADER_RESOURCE_VIEW_DESC::Tex2D(gBuffer->GetFormat());
 		m_device->GetDXDevice()->CreateShaderResourceView(gBuffer->GetResource(), &srvDesc, handle);
 	}
@@ -104,6 +112,7 @@ void DxSsrRenderer::Render()
 	commandList->OMSetRenderTargets(std::extent_v<decltype(render_targets)>, render_targets, FALSE, &dsv);
 	commandList->IASetPrimitiveTopology(D3D10_PRIMITIVE_TOPOLOGY_TRIANGLELIST);
 
+	m_camera.SetAspectRatio(m_device->GetWidth() / static_cast<float>(m_device->GetHeight()));
 	m_camera.UpdateShaderCamera();
 	CameraConstBuffer cameraCb = {m_camera.GetShaderCamera(), {glm::vec4{0.f}}};
 
@@ -139,6 +148,12 @@ void DxSsrRenderer::Render()
 			}
 		}
 	}
+
+	/*
+	 * Hi-Z pass
+	 */
+
+
 
 	/*
 	 * Lighting pass

@@ -60,7 +60,7 @@ inline DirectX::TEX_DIMENSION TextureTypeToDxTex(const TextureType type)
 	return DirectX::TEX_DIMENSION_TEXTURE2D;
 }
 
-DxTexture::DxTexture(const DxDevice& device, const std::filesystem::path& path, const bool generateMips,
+DxTexture::DxTexture(const DxDevice& device, const std::filesystem::path& path, const std::uint8_t mips,
 					 D3D12_RESOURCE_FLAGS additionalFlags)
 {
 	m_device = &device;
@@ -82,10 +82,10 @@ DxTexture::DxTexture(const DxDevice& device, const std::filesystem::path& path, 
 		CheckHR(DirectX::LoadFromWICFile(path.c_str(), DirectX::WIC_FLAGS_NONE, &metadata, image));
 	isCubemap = metadata.IsCubemap();
 
-	if (generateMips && metadata.mipLevels == 1 && metadata.width > 1)
+	if (mips != 1 && metadata.mipLevels == 1 && metadata.width > 1)
 	{
 		DirectX::ScratchImage mipChain;
-		CheckHR(DirectX::GenerateMipMaps(*image.GetImage(0, 0, 0), DirectX::TEX_FILTER_DEFAULT, 0, mipChain));
+		CheckHR(DirectX::GenerateMipMaps(*image.GetImage(0, 0, 0), DirectX::TEX_FILTER_DEFAULT, mips, mipChain));
 		image	 = std::move(mipChain);
 		metadata = image.GetMetadata();
 	}
@@ -119,7 +119,7 @@ DxTexture::DxTexture(const DxDevice& device, const std::filesystem::path& path, 
 }
 
 DxTexture::DxTexture(const DxDevice& device, const std::byte* data, const TextureType type, const DXGI_FORMAT format,
-					 const std::uint32_t width, const std::uint32_t height, const std::uint32_t depth, bool generateMips,
+					 const std::uint32_t width, const std::uint32_t height, const std::uint32_t depth, std::uint8_t mips,
 					 D3D12_RESOURCE_FLAGS additionalFlags)
 {
 	m_textureType = type;
@@ -141,7 +141,7 @@ DxTexture::DxTexture(const DxDevice& device, const std::byte* data, const Textur
 	CheckHR(image.Initialize(metadata));
 	memcpy(image.GetPixels(), data, image.GetPixelsSize());
 
-	if (generateMips)
+	if (mips != 1)
 	{
 		DirectX::ScratchImage mipChain;
 		if (is3D)
@@ -149,14 +149,14 @@ DxTexture::DxTexture(const DxDevice& device, const std::byte* data, const Textur
 											   image.GetImageCount(),
 											   metadata,
 											   DirectX::TEX_FILTER_DEFAULT,
-											   0,
+											   mips,
 											   mipChain));
 		else
 			CheckHR(DirectX::GenerateMipMaps(image.GetImages(),
 											 image.GetImageCount(),
 											 metadata,
 											 DirectX::TEX_FILTER_DEFAULT,
-											 0,
+											 mips,
 											 mipChain));
 		image	 = std::move(mipChain);
 		metadata = image.GetMetadata();
@@ -185,12 +185,13 @@ DxTexture::DxTexture(const DxDevice& device, const std::byte* data, const Textur
 }
 
 DxTexture::DxTexture(const DxDevice& device, TextureType type, DXGI_FORMAT format, std::uint32_t width, std::uint32_t height,
-					 std::uint32_t depth, bool allocateMips, D3D12_RESOURCE_FLAGS additionalFlags)
+					 std::uint32_t depth, std::uint8_t mips, D3D12_RESOURCE_FLAGS additionalFlags)
 {
 	m_textureType = type;
 
-	std::size_t mips = 1;
-	DirectX::CalculateMipLevels(width, height, mips);
+	std::size_t mipsSizeT = mips;
+	if (mips == 0)
+		DirectX::CalculateMipLevels(width, height, mipsSizeT);
 
 	auto flags = D3D12_RESOURCE_FLAG_ALLOW_UNORDERED_ACCESS;
 	if (additionalFlags != D3D12_RESOURCE_FLAG_NONE)
@@ -204,7 +205,7 @@ DxTexture::DxTexture(const DxDevice& device, TextureType type, DXGI_FORMAT forma
 	texDesc.Format			 = format;
 	texDesc.Flags			 = flags;
 	texDesc.Layout			 = D3D12_TEXTURE_LAYOUT_UNKNOWN;
-	texDesc.MipLevels		 = allocateMips ? mips : 1;
+	texDesc.MipLevels		 = mipsSizeT;
 	texDesc.Alignment		 = 0;
 
 	texDesc.SampleDesc.Count   = 1;
@@ -224,7 +225,7 @@ DxTexture::DxTexture(const DxDevice& device, TextureType type, DXGI_FORMAT forma
 	UpdateOrCreateSrv(device, type == TextureType::DCube);
 }
 
-DxTexture::DxTexture(const DxDevice& device, const std::byte* data, const std::size_t size, const bool generateMips,
+DxTexture::DxTexture(const DxDevice& device, const std::byte* data, const std::size_t size, std::uint8_t mips,
 					 D3D12_RESOURCE_FLAGS additionalFlags)
 {
 	const bool isHdr = size >= 2 && *reinterpret_cast<const std::uint16_t*>(data) == 0x3f23;
@@ -245,10 +246,10 @@ DxTexture::DxTexture(const DxDevice& device, const std::byte* data, const std::s
 		CheckHR(DirectX::LoadFromWICMemory(data, size, DirectX::WIC_FLAGS_NONE, &metadata, image));
 	isCubemap = metadata.IsCubemap();
 
-	if (generateMips && image.GetMetadata().mipLevels == 1)
+	if (mips != 1 && image.GetMetadata().mipLevels == 1)
 	{
 		DirectX::ScratchImage mipChain;
-		CheckHR(DirectX::GenerateMipMaps(*image.GetImage(0, 0, 0), DirectX::TEX_FILTER_DEFAULT, 0, mipChain));
+		CheckHR(DirectX::GenerateMipMaps(*image.GetImage(0, 0, 0), DirectX::TEX_FILTER_DEFAULT, mips, mipChain));
 		image	 = std::move(mipChain);
 		metadata = image.GetMetadata();
 	}

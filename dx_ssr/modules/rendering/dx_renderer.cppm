@@ -9,6 +9,7 @@ import dx_wrapper.gltf.model;
 import dx_wrapper.gltf.material;
 import dx_wrapper.resources.dx_render_texture;
 import dx_wrapper.rendering.dx_descriptor_heap;
+import dx_wrapper.resources.dx_depth_render_texture;
 
 export class DxSsrRenderer
 {
@@ -70,6 +71,8 @@ private:
 	DxRenderTexture m_gBuffer3;
 	// R11G11B10Float -> Emissive
 	DxRenderTexture m_gBuffer4;
+
+	DxDepthRenderTexture m_hiZBuffer;
 
 	DxConstBuffer<CameraConstBuffer> m_cameraConstBuffer;
 

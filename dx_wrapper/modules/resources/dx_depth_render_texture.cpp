@@ -5,9 +5,9 @@ import std;
 import dx_wrapper.external.directx12;
 import dx_wrapper.core.log;
 
-DxDepthRenderTexture::DxDepthRenderTexture(const DxDevice& device, const std::filesystem::path& path, const bool generateMips,
+DxDepthRenderTexture::DxDepthRenderTexture(const DxDevice& device, const std::filesystem::path& path, const std::uint8_t mips,
 										   const bool generateSrv)
-	: DxTexture{device, path, generateMips, D3D12_RESOURCE_FLAG_ALLOW_DEPTH_STENCIL},
+	: DxTexture{device, path, mips, D3D12_RESOURCE_FLAG_ALLOW_DEPTH_STENCIL},
 	  m_dsvHeap{*device, D3D12_DESCRIPTOR_HEAP_TYPE_DSV, D3D12_DESCRIPTOR_HEAP_FLAG_NONE, 1}
 {
 	if (generateSrv)
@@ -23,8 +23,8 @@ DxDepthRenderTexture::DxDepthRenderTexture(const DxDevice& device, const std::fi
 
 DxDepthRenderTexture::DxDepthRenderTexture(const DxDevice& device, const std::byte* data, const TextureType type,
 										   const DXGI_FORMAT format, const std::uint32_t width, const std::uint32_t height,
-										   const std::uint32_t depth, const bool generateMips, const bool generateSrv)
-	: DxTexture{device, data, type, format, width, height, depth, generateMips, D3D12_RESOURCE_FLAG_ALLOW_DEPTH_STENCIL},
+										   const std::uint32_t depth, const std::uint8_t mips, const bool generateSrv)
+	: DxTexture{device, data, type, format, width, height, depth, mips, D3D12_RESOURCE_FLAG_ALLOW_DEPTH_STENCIL},
 	  m_dsvHeap{*device, D3D12_DESCRIPTOR_HEAP_TYPE_DSV, D3D12_DESCRIPTOR_HEAP_FLAG_NONE, 1}
 {
 	if (generateSrv)
@@ -34,8 +34,8 @@ DxDepthRenderTexture::DxDepthRenderTexture(const DxDevice& device, const std::by
 
 DxDepthRenderTexture::DxDepthRenderTexture(const DxDevice& device, const TextureType type, const DXGI_FORMAT format,
 										   const std::uint32_t width, const std::uint32_t height, const std::uint32_t depth,
-										   const bool allocateMips, const bool generateSrv)
-	: DxTexture{device, type, format, width, height, depth, allocateMips, D3D12_RESOURCE_FLAG_ALLOW_DEPTH_STENCIL},
+										   const std::uint8_t mips, const bool generateSrv)
+	: DxTexture{device, type, format, width, height, depth, mips, D3D12_RESOURCE_FLAG_ALLOW_DEPTH_STENCIL},
 	  m_dsvHeap{*device, D3D12_DESCRIPTOR_HEAP_TYPE_DSV, D3D12_DESCRIPTOR_HEAP_FLAG_NONE, 1}
 {
 	if (generateSrv)
@@ -44,8 +44,8 @@ DxDepthRenderTexture::DxDepthRenderTexture(const DxDevice& device, const Texture
 }
 
 DxDepthRenderTexture::DxDepthRenderTexture(const DxDevice& device, const std::byte* data, const std::size_t size,
-										   const bool generateMips, const bool generateSrv)
-	: DxTexture{device, data, size, generateMips, D3D12_RESOURCE_FLAG_ALLOW_DEPTH_STENCIL},
+										   const std::uint8_t mips, const bool generateSrv)
+	: DxTexture{device, data, size, mips, D3D12_RESOURCE_FLAG_ALLOW_DEPTH_STENCIL},
 	  m_dsvHeap{*device, D3D12_DESCRIPTOR_HEAP_TYPE_DSV, D3D12_DESCRIPTOR_HEAP_FLAG_NONE, 1}
 {
 	if (generateSrv)
@@ -59,7 +59,8 @@ DxDepthRenderTexture::DxDepthRenderTexture(const DxDevice& device, const std::by
 	UpdateOrCreateDsv(device, GetTextureType(), GetFormat(), dsvDesc.DepthOrArraySize);
 }
 
-void DxDepthRenderTexture::UpdateOrCreateDsv(const DxDevice& device, TextureType type, DXGI_FORMAT format, std::uint32_t depth, bool update)
+void DxDepthRenderTexture::UpdateOrCreateDsv(const DxDevice& device, TextureType type, DXGI_FORMAT format, std::uint32_t depth,
+											 bool update)
 {
 	if (!update)
 	{
@@ -102,6 +103,4 @@ void DxDepthRenderTexture::UpdateOrCreateDsv(const DxDevice& device, TextureType
 }
 
 void DxDepthRenderTexture::DerivedUpdateDescriptors(const DxDevice& device)
-{
-	UpdateOrCreateDsv(device, TextureType::Invalid, DXGI_FORMAT_UNKNOWN, 0, true);
-}
+{ UpdateOrCreateDsv(device, TextureType::Invalid, DXGI_FORMAT_UNKNOWN, 0, true); }

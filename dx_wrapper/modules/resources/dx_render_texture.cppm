@@ -15,10 +15,10 @@ public:
 	 * @brief Constructs a new texture from a file. Also supports DDS files
 	 * @param device A reference to the device for uploading to the GPU
 	 * @param path The path to the image file
-	 * @param generateMips [optional, default = true] Whether to generate mipmaps
+	 * @param mips [optional, default = mips_auto] Whether to generate mipmaps
 	 * @param generateSrv [optional, default = false] Whether to create an SRV descriptor for this render target
 	 */
-	explicit DxRenderTexture(const DxDevice& device, const std::filesystem::path& path, bool generateMips = true,
+	explicit DxRenderTexture(const DxDevice& device, const std::filesystem::path& path, std::uint8_t mips = mips_auto,
 							 bool generateSrv = false);
 
 	/**
@@ -30,14 +30,14 @@ public:
 	 * @param width The width in pixels of the image or one slice/face
 	 * @param height [optional, default = 1] The height in pixels of the image or one slice/face
 	 * @param depth [optional, default = 1] The depth in pixels of the image or the array
-	 * @param generateMips [optional, default = true] Whether to generate mipmaps
+	 * @param mips [optional, default = mips_auto] Whether to generate mipmaps
 	 * @param generateSrv [optional, default = false] Whether to create an SRV descriptor for this render target
 	 * @attention This function does NOT convert between formats. Write your own conversion shader for that.
 	 * @attention This function determines the data size from the width, height and format. If your data is not big enough, this
 	 * will break. Use with caution.
 	 */
 	explicit DxRenderTexture(const DxDevice& device, const std::byte* data, TextureType type, DXGI_FORMAT format,
-							 std::uint32_t width, std::uint32_t height = 1, std::uint32_t depth = 1, bool generateMips = true,
+							 std::uint32_t width, std::uint32_t height = 1, std::uint32_t depth = 1, std::uint8_t mips = mips_auto,
 							 bool generateSrv = false);
 
 	/**
@@ -48,11 +48,11 @@ public:
 	 * @param width The width in pixels of the image or one slice/face
 	 * @param height [optional, default = 1] The height in pixels of the image or one slice/face
 	 * @param depth [optional, default = 1] The depth in pixels of the image or the array
-	 * @param allocateMips [optional, default = true] Whether to generate mipmaps
+	 * @param mips [optional, default = mips_auto] Whether to generate mipmaps
 	 * @param generateSrv [optional, default = false] Whether to create an SRV descriptor for this render target
 	 */
 	explicit DxRenderTexture(const DxDevice& device, TextureType type, DXGI_FORMAT format, std::uint32_t width,
-							 std::uint32_t height = 1, std::uint32_t depth = 1, bool allocateMips = true,
+							 std::uint32_t height = 1, std::uint32_t depth = 1, std::uint8_t mips = mips_auto,
 							 bool generateSrv = false);
 
 	/**
@@ -60,11 +60,11 @@ public:
 	 * @param device A reference to the device for uploading to the GPU
 	 * @param data The raw data for the image
 	 * @param size The size of the raw data
-	 * @param generateMips [optional, default = true] Whether to generate mipmaps
+	 * @param mips [optional, default = mips_auto] Whether to generate mipmaps
 	 * @param generateSrv [optional, default = false] Whether to create an SRV descriptor for this render target
 	 * @attention If you already loaded the data through STB or aky akin library, please use the other data-based constructor
 	 */
-	explicit DxRenderTexture(const DxDevice& device, const std::byte* data, std::size_t size, bool generateMips = true,
+	explicit DxRenderTexture(const DxDevice& device, const std::byte* data, std::size_t size, std::uint8_t mips = mips_auto,
 							 bool generateSrv = false);
 
 	~DxRenderTexture() override = default;
