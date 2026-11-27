@@ -60,10 +60,11 @@ inline DirectX::TEX_DIMENSION TextureTypeToDxTex(const TextureType type)
 	return DirectX::TEX_DIMENSION_TEXTURE2D;
 }
 
-DxTexture::DxTexture(const DxDevice& device, const std::filesystem::path& path, const std::uint8_t mips,
+DxTexture::DxTexture(const DxDevice& device, const std::filesystem::path& path, std::uint8_t mips,
 					 D3D12_RESOURCE_FLAGS additionalFlags)
 {
 	m_device = &device;
+	m_requestedMips = mips;
 
 	bool isCubemap = false;
 
@@ -81,6 +82,12 @@ DxTexture::DxTexture(const DxDevice& device, const std::filesystem::path& path, 
 	else
 		CheckHR(DirectX::LoadFromWICFile(path.c_str(), DirectX::WIC_FLAGS_NONE, &metadata, image));
 	isCubemap = metadata.IsCubemap();
+
+	std::size_t maxMips = 0uz;
+	DirectX::CalculateMipLevels(metadata.width, metadata.height, maxMips);
+
+	if (mips > maxMips)
+		mips = maxMips;
 
 	if (mips != 1 && metadata.mipLevels == 1 && metadata.width > 1)
 	{
@@ -105,6 +112,7 @@ DxTexture::DxTexture(const DxDevice& device, const std::filesystem::path& path, 
 	device.GetResourceUpload().End(device.GetDXDirectComQueue());
 
 	SetState(D3D12_RESOURCE_STATE_COPY_DEST);
+	SetFormat(metadata.format);
 	Transition(device.GetDXDirectComList(), D3D12_RESOURCE_STATE_ALL_SHADER_RESOURCE);
 
 #ifdef _MSC_VER
@@ -122,10 +130,22 @@ DxTexture::DxTexture(const DxDevice& device, const std::byte* data, const Textur
 					 const std::uint32_t width, const std::uint32_t height, const std::uint32_t depth, std::uint8_t mips,
 					 D3D12_RESOURCE_FLAGS additionalFlags)
 {
+	m_device = &device;
 	m_textureType = type;
+	m_requestedMips = mips;
+	SetFormat(format);
 
 	const bool is3D	  = TextureTypeToDx(type) == D3D12_RESOURCE_DIMENSION_TEXTURE3D;
 	const bool isCube = type == TextureType::DCube;
+
+	std::size_t maxMips = 0uz;
+	if (is3D)
+		DirectX::CalculateMipLevels3D(width, height, depth, maxMips);
+	else
+		DirectX::CalculateMipLevels(width, height, maxMips);
+
+	if (mips > maxMips)
+		mips = maxMips;
 
 	DirectX::TexMetadata metadata{};
 	metadata.width	   = width;
@@ -187,13 +207,33 @@ DxTexture::DxTexture(const DxDevice& device, const std::byte* data, const Textur
 DxTexture::DxTexture(const DxDevice& device, TextureType type, DXGI_FORMAT format, std::uint32_t width, std::uint32_t height,
 					 std::uint32_t depth, std::uint8_t mips, D3D12_RESOURCE_FLAGS additionalFlags)
 {
+	m_device = &device;
 	m_textureType = type;
+	m_requestedMips = mips;
+	SetFormat(format);
 
 	std::size_t mipsSizeT = mips;
 	if (mips == 0)
+	{
 		DirectX::CalculateMipLevels(width, height, mipsSizeT);
+		mips = mipsSizeT;
+	}
 
-	auto flags = D3D12_RESOURCE_FLAG_ALLOW_UNORDERED_ACCESS;
+	std::size_t maxMips = 0uz;
+	if (type == TextureType::D3)
+		DirectX::CalculateMipLevels3D(width, height, depth, maxMips);
+	else
+		DirectX::CalculateMipLevels(width, height, maxMips);
+
+	if (mips > maxMips)
+		mips = maxMips;
+
+	auto flags = D3D12_RESOURCE_FLAG_NONE;
+	if ((additionalFlags & D3D12_RESOURCE_FLAG_ALLOW_DEPTH_STENCIL) == 0
+		&& (additionalFlags & D3D12_RESOURCE_FLAG_ALLOW_RENDER_TARGET) == 0)
+	{
+		flags = static_cast<D3D12_RESOURCE_FLAGS>(flags | D3D12_RESOURCE_FLAG_ALLOW_UNORDERED_ACCESS);
+	}
 	if (additionalFlags != D3D12_RESOURCE_FLAG_NONE)
 		flags = static_cast<D3D12_RESOURCE_FLAGS>(flags | additionalFlags);
 
@@ -205,7 +245,7 @@ DxTexture::DxTexture(const DxDevice& device, TextureType type, DXGI_FORMAT forma
 	texDesc.Format			 = format;
 	texDesc.Flags			 = flags;
 	texDesc.Layout			 = D3D12_TEXTURE_LAYOUT_UNKNOWN;
-	texDesc.MipLevels		 = mipsSizeT;
+	texDesc.MipLevels		 = mips;
 	texDesc.Alignment		 = 0;
 
 	texDesc.SampleDesc.Count   = 1;
@@ -228,6 +268,9 @@ DxTexture::DxTexture(const DxDevice& device, TextureType type, DXGI_FORMAT forma
 DxTexture::DxTexture(const DxDevice& device, const std::byte* data, const std::size_t size, std::uint8_t mips,
 					 D3D12_RESOURCE_FLAGS additionalFlags)
 {
+	m_device = &device;
+	m_requestedMips = mips;
+
 	const bool isHdr = size >= 2 && *reinterpret_cast<const std::uint16_t*>(data) == 0x3f23;
 	const bool isExr = size >= 4 && *reinterpret_cast<const std::uint32_t*>(data) == 0x01312f76;
 	const bool isDds = size >= 4 && *reinterpret_cast<const std::uint32_t*>(data) == 0x20534444;
@@ -245,6 +288,15 @@ DxTexture::DxTexture(const DxDevice& device, const std::byte* data, const std::s
 	else
 		CheckHR(DirectX::LoadFromWICMemory(data, size, DirectX::WIC_FLAGS_NONE, &metadata, image));
 	isCubemap = metadata.IsCubemap();
+
+	std::size_t maxMips = 0uz;
+	if (metadata.dimension == DirectX::TEX_DIMENSION::TEX_DIMENSION_TEXTURE3D)
+		DirectX::CalculateMipLevels3D(metadata.width, metadata.height, metadata.depth, maxMips);
+	else
+		DirectX::CalculateMipLevels(metadata.width, metadata.height, maxMips);
+
+	if (mips > maxMips)
+		mips = maxMips;
 
 	if (mips != 1 && image.GetMetadata().mipLevels == 1)
 	{
@@ -268,6 +320,7 @@ DxTexture::DxTexture(const DxDevice& device, const std::byte* data, const std::s
 	device.GetResourceUpload().End(device.GetDXDirectComQueue());
 
 	SetState(D3D12_RESOURCE_STATE_COPY_DEST);
+	SetFormat(metadata.format);
 	Transition(device.GetDXDirectComList(), D3D12_RESOURCE_STATE_ALL_SHADER_RESOURCE);
 
 #ifdef _MSC_VER
@@ -359,6 +412,17 @@ void DxTexture::ResizeClear(const DxDevice& device, std::uint32_t width, std::ui
 	desc.Width			  = width;
 	desc.Height			  = height;
 	desc.DepthOrArraySize = depth;
+
+	auto mips = m_requestedMips;
+	std::size_t maxMips = 0uz;
+	if (desc.Dimension == D3D12_RESOURCE_DIMENSION_TEXTURE3D)
+		DirectX::CalculateMipLevels3D(width, height, depth, maxMips);
+	else
+		DirectX::CalculateMipLevels(width, height, maxMips);
+
+	if (mips > maxMips)
+		mips = maxMips;
+	desc.MipLevels = mips;
 
 	const CD3DX12_HEAP_PROPERTIES heapProp{D3D12_HEAP_TYPE_DEFAULT};
 
@@ -461,22 +525,22 @@ void DxTexture::UpdateOrCreateSrv(const DxDevice& device, bool isCubemap, bool u
 	case TextureType::Invalid:
 		return;
 	case TextureType::D1:
-		m_srvDesc = CD3DX12_SHADER_RESOURCE_VIEW_DESC::Tex1D(GetFormat());
+		m_srvDesc = CD3DX12_SHADER_RESOURCE_VIEW_DESC::Tex1D(DepthToSrvFormat(GetFormat()));
 		break;
 	case TextureType::D1Array:
-		m_srvDesc = CD3DX12_SHADER_RESOURCE_VIEW_DESC::Tex1DArray(GetFormat());
+		m_srvDesc = CD3DX12_SHADER_RESOURCE_VIEW_DESC::Tex1DArray(DepthToSrvFormat(GetFormat()));
 		break;
 	case TextureType::D2:
-		m_srvDesc = CD3DX12_SHADER_RESOURCE_VIEW_DESC::Tex2D(GetFormat());
+		m_srvDesc = CD3DX12_SHADER_RESOURCE_VIEW_DESC::Tex2D(DepthToSrvFormat(GetFormat()));
 		break;
 	case TextureType::D2Array:
-		m_srvDesc = CD3DX12_SHADER_RESOURCE_VIEW_DESC::Tex2DArray(GetFormat());
+		m_srvDesc = CD3DX12_SHADER_RESOURCE_VIEW_DESC::Tex2DArray(DepthToSrvFormat(GetFormat()));
 		break;
 	case TextureType::D3:
-		m_srvDesc = CD3DX12_SHADER_RESOURCE_VIEW_DESC::Tex3D(GetFormat());
+		m_srvDesc = CD3DX12_SHADER_RESOURCE_VIEW_DESC::Tex3D(DepthToSrvFormat(GetFormat()));
 		break;
 	case TextureType::DCube:
-		m_srvDesc = CD3DX12_SHADER_RESOURCE_VIEW_DESC::Tex2DArray(GetFormat(), 6);
+		m_srvDesc = CD3DX12_SHADER_RESOURCE_VIEW_DESC::Tex2DArray(DepthToSrvFormat(GetFormat()), 6);
 		break;
 	}
 

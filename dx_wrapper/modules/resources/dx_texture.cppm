@@ -166,6 +166,9 @@ private:
 
 	ComPtr<ID3D12Resource> m_resource;
 
+	// This depends on tex size, so resizing might alter the generated mips
+	std::uint32_t m_requestedMips = 0;
+
 	CD3DX12_SHADER_RESOURCE_VIEW_DESC m_srvDesc;
 	std::int32_t					  m_srvHeapIndex = -1;
 

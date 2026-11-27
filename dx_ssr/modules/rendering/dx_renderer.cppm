@@ -9,7 +9,7 @@ import dx_wrapper.gltf.model;
 import dx_wrapper.gltf.material;
 import dx_wrapper.resources.dx_render_texture;
 import dx_wrapper.rendering.dx_descriptor_heap;
-import dx_wrapper.resources.dx_depth_render_texture;
+import dx_wrapper.resources.dx_texture;
 
 export class DxSsrRenderer
 {
@@ -58,6 +58,7 @@ private:
 	static void CompileShaderMaterial(const GltfMaterial& gltfMaterial, ShaderMaterial& shaderMaterial);
 
 	void InitGBufferPipeline();
+	void InitHiZPipeline();
 	void InitLightingPipeline();
 
 	DxDevice* m_device;
@@ -72,15 +73,23 @@ private:
 	// R11G11B10Float -> Emissive
 	DxRenderTexture m_gBuffer4;
 
-	DxDepthRenderTexture m_hiZBuffer;
-
 	DxConstBuffer<CameraConstBuffer> m_cameraConstBuffer;
 
+	// G-buffer pass
 	DxRootSignature m_gBufferRootSig;
 	DxPipelineState m_gBufferPipeline;
 
 	DxDescriptorHeap m_gBuffersHeap;
 
+	// Hi-Z pass
+	DxRootSignature m_hiZRootSig;
+	DxPipelineState m_hiZPipeline;
+
+	DxTexture m_hiZBuffer;
+	// Holds an SRV to the depth target and UAVs to all Hi-Z mips
+	DxDescriptorHeap m_hiZHeap;
+
+	// Lighting pass
 	DxRootSignature m_renderRootSig;
 	DxPipelineState m_renderPipeline;
 

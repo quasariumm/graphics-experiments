@@ -25,8 +25,8 @@ int main(int argc, char** argv)
 
 void Demo::Run()
 {
-	m_renderer.AddModel("../assets/DamagedHelmet/DamagedHelmet.gltf");
-	// m_renderer.AddModel("../assets/Sponza/Sponza.gltf");
+	// m_renderer.AddModel("../assets/DamagedHelmet/DamagedHelmet.gltf");
+	m_renderer.AddModel("../assets/Sponza/Sponza.gltf");
 
 	while (!m_device.ShouldClose())
 	{

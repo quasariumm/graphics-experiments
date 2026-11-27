@@ -3,9 +3,15 @@
 module dx_ssr.rendering.dx_renderer;
 import std;
 import dx_wrapper.external.directx12;
+import dx_wrapper.helpers.dx_format_helpers;
 import dx_wrapper.core.camera;
+import dx_wrapper.core.dx_common;
 import dx_wrapper.external.glm;
+import dx_wrapper.resources.dx_resource;
 import dx_wrapper.resources.dx_texture;
+
+static constexpr std::uint32_t hi_z_mips			  = 6u;
+static constexpr std::uint32_t hi_z_thread_group_size = 16u;
 
 DxSsrRenderer::DxSsrRenderer(DxDevice* device)
 	: m_device{device}, m_gBuffer1{*m_device,
@@ -42,19 +48,26 @@ DxSsrRenderer::DxSsrRenderer(DxDevice* device)
 				 true},
 	  m_hiZBuffer{*m_device,
 				  TextureType::D2,
-				  DXGI_FORMAT_D32_FLOAT,
-				  static_cast<std::uint32_t>(m_device->GetWidth()),
-				  static_cast<std::uint32_t>(m_device->GetHeight()),
+				  DXGI_FORMAT_R32_FLOAT,
 				  1,
-				  0,
-				  true}
+				  1,
+				  1,
+				  hi_z_mips}
 {
+	// Set names
+	CheckHR(m_gBuffer1->SetName(L"G-Buffer 1: Position + MetalRough"));
+	CheckHR(m_gBuffer2->SetName(L"G-Buffer 2: Albedo + AO"));
+	CheckHR(m_gBuffer3->SetName(L"G-Buffer 3: Normals"));
+	CheckHR(m_gBuffer4->SetName(L"G-Buffer 4: Emissive"));
+	CheckHR(m_hiZBuffer->SetName(L"Hi-Z Buffer"));
+
 	m_camera = Camera{m_device};
 	m_camera.GetTransform().SetPosition(glm::vec3{0, 0, 4});
 
 	m_cameraConstBuffer = DxConstBuffer<CameraConstBuffer>{*m_device, nullptr, ConstBufferType::Static};
 
 	m_gBuffersHeap = DxDescriptorHeap{m_device->GetDXDevice(), 4uz};
+	CheckHR(m_gBuffersHeap.Heap()->SetName(L"G-Buffer Heap"));
 
 	const DxRenderTexture* gBuffers[] = {&m_gBuffer1, &m_gBuffer2, &m_gBuffer3, &m_gBuffer4};
 	for (const auto& [i, gBuffer] : std::views::enumerate(gBuffers))
@@ -64,7 +77,27 @@ DxSsrRenderer::DxSsrRenderer(DxDevice* device)
 		m_device->GetDXDevice()->CreateShaderResourceView(gBuffer->GetResource(), &srvDesc, handle);
 	}
 
+	m_hiZHeap = DxDescriptorHeap{m_device->GetDXDevice(), hi_z_mips + 1};
+	CheckHR(m_hiZHeap.Heap()->SetName(L"Depth SRV + Hi-Z mip UAV Heap"));
+
+	// Add depth SRV
+	{
+		const auto handle = m_hiZHeap.GetFirstCpuHandle();
+		const auto srvDesc =
+				CD3DX12_SHADER_RESOURCE_VIEW_DESC::Tex2D(DepthToSrvFormat(m_device->GetDepthTarget()->GetDesc().Format));
+		m_device->GetDXDevice()->CreateShaderResourceView(m_device->GetDepthTarget(), &srvDesc, handle);
+	}
+
+	// Add Hi-Z mip UAVs
+	for (std::uint32_t i = 0; i < m_hiZBuffer.GetNumMips(); ++i)
+	{
+		const auto handle  = m_hiZHeap.GetCpuHandleAt(i + 1);
+		const auto uavDesc = CD3DX12_UNORDERED_ACCESS_VIEW_DESC::Tex2D(m_hiZBuffer.GetFormat(), i);
+		m_device->GetDXDevice()->CreateUnorderedAccessView(m_hiZBuffer.GetResource(), nullptr, &uavDesc, handle);
+	}
+
 	InitGBufferPipeline();
+	InitHiZPipeline();
 	InitLightingPipeline();
 }
 
@@ -76,7 +109,62 @@ void DxSsrRenderer::Render()
 	 * Setup
 	 */
 	m_gBufferPipeline.HotReload();
+	m_hiZPipeline.HotReload();
 	m_renderPipeline.HotReload();
+
+	// Resize G-Buffers if needed
+	auto HandleResize = [this](DxRenderTexture& texture, const wchar_t* name)
+	{
+		if (texture.GetWidth() != m_device->GetWidth()
+			|| texture.GetHeight() != m_device->GetHeight())
+		{
+			texture.ResizeClear(*m_device, m_device->GetWidth(), m_device->GetHeight());
+			CheckHR(texture->SetName(name));
+			return true;
+		}
+		return false;
+	};
+	HandleResize(m_gBuffer1, L"G-Buffer 1: Position + MetalRough");
+	HandleResize(m_gBuffer2, L"G-Buffer 2: Albedo + AO");
+	HandleResize(m_gBuffer3, L"G-Buffer 3: Normals");
+	if (HandleResize(m_gBuffer4, L"G-Buffer 4: Emissive"))
+	{
+		// Update depth SRV
+		{
+			auto handle = m_hiZHeap.GetFirstCpuHandle();
+			auto srvDesc = CD3DX12_SHADER_RESOURCE_VIEW_DESC::Tex2D(DepthToSrvFormat(m_device->GetDepthTarget()->GetDesc().Format));
+			m_device->GetDXDevice()->CreateShaderResourceView(m_device->GetDepthTarget(), &srvDesc, handle);
+		}
+
+		// Update G-Buffer SRVs
+		const DxRenderTexture* gBuffers[] = {&m_gBuffer1, &m_gBuffer2, &m_gBuffer3, &m_gBuffer4};
+		for (const auto& [i, gBuffer] : std::views::enumerate(gBuffers))
+		{
+			const auto handle  = m_gBuffersHeap.GetCpuHandleAt(i);
+			const auto srvDesc = CD3DX12_SHADER_RESOURCE_VIEW_DESC::Tex2D(gBuffer->GetFormat());
+			m_device->GetDXDevice()->CreateShaderResourceView(gBuffer->GetResource(), &srvDesc, handle);
+		}
+	}
+
+	// Resize Hi-Z if needed
+	glm::uvec2 hiZResolution = {
+		std::max(1u, std::bit_ceil(static_cast<std::uint32_t>(m_device->GetWidth())) >> 1),
+		std::max(1u, std::bit_ceil(static_cast<std::uint32_t>(m_device->GetHeight())) >> 1)
+	};
+	if (m_hiZBuffer.GetWidth() != hiZResolution.x
+		|| m_hiZBuffer.GetHeight() != hiZResolution.y)
+	{
+		m_hiZBuffer.ResizeClear(*m_device, hiZResolution.x, hiZResolution.y);
+		CheckHR(m_hiZBuffer->SetName(L"Hi-Z Buffer"));
+
+		// Add Hi-Z mip UAVs
+		for (std::uint32_t i = 0; i < m_hiZBuffer.GetNumMips(); ++i)
+		{
+			const auto handle  = m_hiZHeap.GetCpuHandleAt(i + 1);
+			const auto uavDesc = CD3DX12_UNORDERED_ACCESS_VIEW_DESC::Tex2D(m_hiZBuffer.GetFormat(), i);
+			m_device->GetDXDevice()->CreateUnorderedAccessView(m_hiZBuffer.GetResource(), nullptr, &uavDesc, handle);
+		}
+	}
 
 	auto* commandList = m_device->GetDXDirectComList();
 
@@ -101,50 +189,58 @@ void DxSsrRenderer::Render()
 	/*
 	 * G-buffer pass
 	 */
-	commandList->SetGraphicsRootSignature(*m_gBufferRootSig);
-	commandList->SetPipelineState(*m_gBufferPipeline);
-
-	const D3D12_CPU_DESCRIPTOR_HANDLE render_targets[] = {m_gBuffer1.GetRtv(),
-														  m_gBuffer2.GetRtv(),
-														  m_gBuffer3.GetRtv(),
-														  m_gBuffer4.GetRtv()};
-
-	commandList->OMSetRenderTargets(std::extent_v<decltype(render_targets)>, render_targets, FALSE, &dsv);
-	commandList->IASetPrimitiveTopology(D3D10_PRIMITIVE_TOPOLOGY_TRIANGLELIST);
-
-	m_camera.SetAspectRatio(m_device->GetWidth() / static_cast<float>(m_device->GetHeight()));
-	m_camera.UpdateShaderCamera();
-	CameraConstBuffer cameraCb = {m_camera.GetShaderCamera(), {glm::vec4{0.f}}};
-
-	m_cameraConstBuffer.Bind(*m_device, std::move(cameraCb), 0);
-
-	for (const auto& model : m_models)
 	{
-		for (const auto& node : model.GetNodes())
+		commandList->SetGraphicsRootSignature(*m_gBufferRootSig);
+		commandList->SetPipelineState(*m_gBufferPipeline);
+
+		const D3D12_CPU_DESCRIPTOR_HANDLE render_targets[] = {m_gBuffer1.GetRtv(),
+															  m_gBuffer2.GetRtv(),
+															  m_gBuffer3.GetRtv(),
+															  m_gBuffer4.GetRtv()};
+
+		commandList->OMSetRenderTargets(std::extent_v<decltype(render_targets)>, render_targets, FALSE, &dsv);
+		commandList->IASetPrimitiveTopology(D3D10_PRIMITIVE_TOPOLOGY_TRIANGLELIST);
+
+		m_camera.SetAspectRatio(m_device->GetWidth() / static_cast<float>(m_device->GetHeight()));
+		m_camera.UpdateShaderCamera();
+		CameraConstBuffer cameraCb = {m_camera.GetShaderCamera(), {glm::vec4{0.f}}};
+
+		m_cameraConstBuffer.Bind(*m_device, std::move(cameraCb), 0);
+
+		for (const auto& model : m_models)
 		{
-			if (!node->m_mesh)
-				continue;
-
-			const auto& mesh = node->m_mesh;
-			for (const auto& primitive : mesh->m_primitives)
+			for (const auto& node : model.GetNodes())
 			{
-				primitive.Bind(*m_device, 0);
+				if (!node->m_mesh)
+					continue;
 
-				const auto& material = primitive.GetMaterial();
-				if (material)
+				const auto& mesh = node->m_mesh;
+				for (const auto& primitive : mesh->m_primitives)
 				{
-					ShaderMaterial shaderMaterial;
-					CompileShaderMaterial(*material, shaderMaterial);
-					commandList->SetGraphicsRoot32BitConstants(1, sizeof(ShaderMaterial) / sizeof(DWORD32), &shaderMaterial, 0);
+					primitive.Bind(*m_device, 0);
+
+					const auto& material = primitive.GetMaterial();
+					if (material)
+					{
+						ShaderMaterial shaderMaterial;
+						CompileShaderMaterial(*material, shaderMaterial);
+						commandList->SetGraphicsRoot32BitConstants(1,
+																   sizeof(ShaderMaterial) / sizeof(DWORD32),
+																   &shaderMaterial,
+																   0);
+					}
+
+					ShaderTransform shaderTransform;
+					shaderTransform.m_worldMatrix = node->m_transform.GetWorldTransform();
+					shaderTransform.m_normalMatrix =
+							glm::mat4{glm::mat3{glm::transpose(glm::inverse(shaderTransform.m_worldMatrix))}};
+					commandList->SetGraphicsRoot32BitConstants(2,
+															   sizeof(ShaderTransform) / sizeof(DWORD32),
+															   &shaderTransform,
+															   0);
+
+					commandList->DrawIndexedInstanced(primitive.GetIndices().size(), 1, 0, 0, 0);
 				}
-
-				ShaderTransform shaderTransform;
-				shaderTransform.m_worldMatrix = node->m_transform.GetWorldTransform();
-				shaderTransform.m_normalMatrix =
-						glm::mat4{glm::mat3{glm::transpose(glm::inverse(shaderTransform.m_worldMatrix))}};
-				commandList->SetGraphicsRoot32BitConstants(2, sizeof(ShaderTransform) / sizeof(DWORD32), &shaderTransform, 0);
-
-				commandList->DrawIndexedInstanced(primitive.GetIndices().size(), 1, 0, 0, 0);
 			}
 		}
 	}
@@ -153,30 +249,68 @@ void DxSsrRenderer::Render()
 	 * Hi-Z pass
 	 */
 
+	{
+		ID3D12DescriptorHeap* heaps[] = {m_hiZHeap.Heap()};
+		commandList->SetDescriptorHeaps(1, heaps);
 
+		commandList->SetComputeRootSignature(*m_hiZRootSig);
+		commandList->SetPipelineState(*m_hiZPipeline);
+
+		Transition(commandList,
+				   m_device->GetDepthTarget(),
+				   D3D12_RESOURCE_STATE_DEPTH_WRITE,
+				   D3D12_RESOURCE_STATE_ALL_SHADER_RESOURCE);
+
+		m_hiZBuffer.Transition(commandList, D3D12_RESOURCE_STATE_UNORDERED_ACCESS);
+
+		commandList->SetComputeRootDescriptorTable(0, m_hiZHeap.GetFirstGpuHandle());
+
+		struct HiZConstants
+		{
+			glm::uvec2 m_pyramidSize;
+			std::uint32_t m_pyramidMips;
+			std::uint32_t m_padding;
+		};
+		HiZConstants constants{hiZResolution, m_hiZBuffer.GetNumMips(), 0};
+		commandList->SetComputeRoot32BitConstants(1, 4, &constants, 0);
+
+		std::uint32_t dispatchX = std::max(CeilDiv<std::uint32_t>(hiZResolution.x >> 1u, hi_z_thread_group_size), 1u);
+		std::uint32_t dispatchY = std::max(CeilDiv<std::uint32_t>(hiZResolution.y >> 1u, hi_z_thread_group_size), 1u);
+
+		commandList->Dispatch(dispatchX, dispatchY, 1);
+
+		m_hiZBuffer.Transition(commandList, D3D12_RESOURCE_STATE_ALL_SHADER_RESOURCE);
+
+		Transition(commandList,
+				   m_device->GetDepthTarget(),
+				   D3D12_RESOURCE_STATE_ALL_SHADER_RESOURCE,
+				   D3D12_RESOURCE_STATE_DEPTH_WRITE);
+	}
 
 	/*
 	 * Lighting pass
 	 */
-	m_gBuffer1.Transition(commandList, D3D12_RESOURCE_STATE_ALL_SHADER_RESOURCE);
-	m_gBuffer2.Transition(commandList, D3D12_RESOURCE_STATE_ALL_SHADER_RESOURCE);
-	m_gBuffer3.Transition(commandList, D3D12_RESOURCE_STATE_ALL_SHADER_RESOURCE);
-	m_gBuffer4.Transition(commandList, D3D12_RESOURCE_STATE_ALL_SHADER_RESOURCE);
+	{
+		m_gBuffer1.Transition(commandList, D3D12_RESOURCE_STATE_ALL_SHADER_RESOURCE);
+		m_gBuffer2.Transition(commandList, D3D12_RESOURCE_STATE_ALL_SHADER_RESOURCE);
+		m_gBuffer3.Transition(commandList, D3D12_RESOURCE_STATE_ALL_SHADER_RESOURCE);
+		m_gBuffer4.Transition(commandList, D3D12_RESOURCE_STATE_ALL_SHADER_RESOURCE);
 
-	commandList->SetGraphicsRootSignature(*m_renderRootSig);
-	commandList->SetPipelineState(*m_renderPipeline);
+		commandList->SetGraphicsRootSignature(*m_renderRootSig);
+		commandList->SetPipelineState(*m_renderPipeline);
 
-	commandList->OMSetRenderTargets(1, &rtv, FALSE, nullptr);
+		commandList->OMSetRenderTargets(1, &rtv, FALSE, nullptr);
 
-	ID3D12DescriptorHeap* heaps[] = {m_gBuffersHeap.Heap()};
-	commandList->SetDescriptorHeaps(1, heaps);
-	commandList->SetGraphicsRootDescriptorTable(0, m_gBuffersHeap.GetFirstGpuHandle());
-	commandList->SetGraphicsRootConstantBufferView(1, m_cameraConstBuffer.GetResource()->GetGPUVirtualAddress());
+		ID3D12DescriptorHeap* heaps[] = {m_gBuffersHeap.Heap()};
+		commandList->SetDescriptorHeaps(1, heaps);
+		commandList->SetGraphicsRootDescriptorTable(0, m_gBuffersHeap.GetFirstGpuHandle());
+		commandList->SetGraphicsRootConstantBufferView(1, m_cameraConstBuffer.GetResource()->GetGPUVirtualAddress());
 
-	commandList->DrawInstanced(3, 1, 0, 0);
+		commandList->DrawInstanced(3, 1, 0, 0);
 
-	heaps[0] = m_device->GetShaderDescriptorPile().Heap();
-	commandList->SetDescriptorHeaps(1, heaps);
+		heaps[0] = m_device->GetShaderDescriptorPile().Heap();
+		commandList->SetDescriptorHeaps(1, heaps);
+	}
 }
 
 void DxSsrRenderer::CompileShaderMaterial(const GltfMaterial& gltfMaterial, ShaderMaterial& shaderMaterial)
@@ -224,6 +358,18 @@ void DxSsrRenderer::InitGBufferPipeline()
 	m_gBufferPipeline.AddVertexInput("TANGENT", DXGI_FORMAT_R32G32B32A32_FLOAT);
 
 	m_gBufferPipeline.Finalize(*m_device, m_gBufferRootSig, "G Buffer Pass Pipeline");
+}
+
+void DxSsrRenderer::InitHiZPipeline()
+{
+	m_hiZRootSig = DxRootSignature{};
+	m_hiZRootSig.AddDescriptorRange(D3D12_DESCRIPTOR_RANGE_TYPE_SRV, 0, 1);
+	m_hiZRootSig.Add32BitConstants(0, sizeof(glm::uvec4));
+	m_hiZRootSig.Finalize(*m_device, "Hi-Z Root Sig", true);
+
+	m_hiZPipeline = DxPipelineState{};
+	m_hiZPipeline.SetComputeShader("shaders/hi_z.slang");
+	m_hiZPipeline.Finalize(*m_device, m_hiZRootSig, "Hi-Z Pipeline");
 }
 
 void DxSsrRenderer::InitLightingPipeline()

@@ -92,6 +92,12 @@ export template <typename T>
 T NextMultipleOf(T value, T multiple)
 { return (value + multiple - 1) & ~(multiple - 1); }
 
+export template <typename T>
+	requires std::is_integral_v<T>
+T CeilDiv(T value, T multiple)
+{ return (value + multiple - 1) / multiple; }
+
+
 /// @brief Split all values in a string given a single delimiter
 export constexpr std::vector<std::string> SplitStringAll( const std::string& line, const std::string& delimiter )
 {
