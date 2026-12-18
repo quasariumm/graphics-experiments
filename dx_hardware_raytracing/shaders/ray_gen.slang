@@ -25,7 +25,7 @@ void RayGen()
     uv.y *= -1.0;
 
     // Get the direction based on the camera
-    float4 target = mul(CameraCB.m_inverseViewProjection, float4(uv, 1.0, 1.0));
+    float4 target = mul(CameraCB.m_invViewProjectionMatrix, float4(uv, 1.0, 1.0));
     target /= target.w;
     
     // Make the ray struct

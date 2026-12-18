@@ -99,7 +99,8 @@ void Camera::UpdateShaderCamera()
 		m_projMatrixDirty = false;
 	}
 
-	m_shaderCamera.m_prevCameraPosition = m_shaderCamera.m_cameraPosition;
+	m_shaderCamera.m_prevViewProjectionMatrix = m_shaderCamera.m_viewProjectionMatrix;
+	m_shaderCamera.m_prevCameraPosition		  = m_shaderCamera.m_cameraPosition;
 
 	glm::vec3 pos	  = m_transform.GetPosition();
 	glm::vec3 forward = m_transform.GetForward();
@@ -108,6 +109,7 @@ void Camera::UpdateShaderCamera()
 	m_viewMatrix = glm::lookAt(pos, pos + forward, up);
 
 	m_shaderCamera.m_viewMatrix				 = m_viewMatrix;
+	m_shaderCamera.m_projectionMatrix		 = m_projectionMatrix;
 	m_shaderCamera.m_viewProjectionMatrix	 = m_projectionMatrix * m_viewMatrix;
 	m_shaderCamera.m_invViewProjectionMatrix = glm::inverse(m_shaderCamera.m_viewProjectionMatrix);
 	m_shaderCamera.m_cameraPosition			 = pos;

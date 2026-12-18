@@ -139,6 +139,12 @@ DxPipelineState& DxPipelineState::SetDepthTesting(const bool testDepth)
 	return *this;
 }
 
+DxPipelineState& DxPipelineState::SetDepthWriting(bool writeDepth)
+{
+	m_params.m_depthWriting = writeDepth;
+	return *this;
+}
+
 DxPipelineState& DxPipelineState::SetPrimitiveTopology(const D3D12_PRIMITIVE_TOPOLOGY_TYPE type)
 {
 	m_params.m_primitiveTopology = type;

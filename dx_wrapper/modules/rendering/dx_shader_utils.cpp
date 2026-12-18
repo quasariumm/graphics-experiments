@@ -111,8 +111,13 @@ static Slang::ComPtr<slang::ISession> CreateSession(const Shader::CompileData& c
 SlangGlobalSession::SlangGlobalSession()
 {
 	slang::createGlobalSession(m_globalSession.writeRef());
-	m_compileSession	= CreateSession({});
-	m_compileLibSession = CreateSession({}, true);
+
+	static const auto compile_data = Shader::CompileData{
+		.m_extraIncludeDirs = {DX_WRAPPER_PATH"../common/shaders"}
+	};
+
+	m_compileSession	= CreateSession(compile_data);
+	m_compileLibSession = CreateSession(compile_data, true);
 }
 
 

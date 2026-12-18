@@ -47,14 +47,17 @@ struct ShaderMaterial
     int4 m_texIndices2;
 	
     uint m_flags;
-    uint3 m_padding;
+    uint m_debugMode;
+    uint2 m_padding;
 };
 
 struct ShaderCamera
 {
     float4x4 m_viewProjectionMatrix;
+    float4x4 m_prevViewProjectionMatrix;
     float4x4 m_invViewProjectionMatrix;
     float4x4 m_viewMatrix;
+    float4x4 m_projectionMatrix;
     float3 m_cameraPosition;
 
     float m_nearPlane;
@@ -67,5 +70,5 @@ struct CameraConstBuffer
 {
     ShaderCamera m_shaderCamera;
 
-    float4 m_padding[2];
+    float4 m_padding[10];
 };

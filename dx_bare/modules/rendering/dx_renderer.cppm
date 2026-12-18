@@ -28,7 +28,7 @@ private:
 	struct CameraConstBuffer
 	{
 		Camera::ShaderCamera m_shaderCamera;
-		glm::vec4			 m_padding[2];
+		glm::vec4			 m_padding[10];
 	};
 	static_assert(sizeof(CameraConstBuffer) % 256 == 0, "Camera const buffer is not 256-byte aligned");
 	DxConstBuffer<CameraConstBuffer> m_cameraConstBuffer;

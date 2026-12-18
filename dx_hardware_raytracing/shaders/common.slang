@@ -51,9 +51,11 @@ struct Attributes
 
 struct ShaderCamera
 {
-    float4x4 m_viewProjection;
-    float4x4 m_inverseViewProjection;
-    float4x4 m_view;
+    float4x4 m_viewProjectionMatrix;
+    float4x4 m_prevViewProjectionMatrix;
+    float4x4 m_invViewProjectionMatrix;
+    float4x4 m_viewMatrix;
+    float4x4 m_projectionMatrix;
     float3 m_cameraPosition;
 
     float m_nearPlane;

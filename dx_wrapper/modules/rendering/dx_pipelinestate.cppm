@@ -55,6 +55,7 @@ public:
 	DxPipelineState& SetBlending(bool blend);
 	DxPipelineState& SetCullMode(D3D12_CULL_MODE mode);
 	DxPipelineState& SetDepthTesting(bool testDepth);
+	DxPipelineState& SetDepthWriting(bool writeDepth);
 	DxPipelineState& SetPrimitiveTopology(D3D12_PRIMITIVE_TOPOLOGY_TYPE type);
 
 	void Finalize(DxDevice& device, const DxRootSignature& rootSignature, const std::string& name = "Unnamed Pipeline");
@@ -113,6 +114,7 @@ private:
 		bool						  m_blend			  = false;
 		D3D12_CULL_MODE				  m_cullMode		  = D3D12_CULL_MODE_BACK;
 		bool						  m_depthTesting	  = true;
+		bool						  m_depthWriting	  = true;
 		D3D12_PRIMITIVE_TOPOLOGY_TYPE m_primitiveTopology = D3D12_PRIMITIVE_TOPOLOGY_TYPE_TRIANGLE;
 	};
 	Params m_params{};
