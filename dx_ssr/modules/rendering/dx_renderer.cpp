@@ -46,13 +46,7 @@ DxSsrRenderer::DxSsrRenderer(DxDevice* device)
 				 1,
 				 1,
 				 true},
-	  m_hiZBuffer{*m_device,
-				  TextureType::D2,
-				  DXGI_FORMAT_R32_FLOAT,
-				  1,
-				  1,
-				  1,
-				  hi_z_mips}
+	  m_hiZBuffer{*m_device, TextureType::D2, DXGI_FORMAT_R32_FLOAT, 1, 1, 1, hi_z_mips}
 {
 	// Set names
 	CheckHR(m_gBuffer1->SetName(L"G-Buffer 1: Position + MetalRough"));
@@ -115,8 +109,7 @@ void DxSsrRenderer::Render()
 	// Resize G-Buffers if needed
 	auto HandleResize = [this](DxRenderTexture& texture, const wchar_t* name)
 	{
-		if (texture.GetWidth() != m_device->GetWidth()
-			|| texture.GetHeight() != m_device->GetHeight())
+		if (texture.GetWidth() != m_device->GetWidth() || texture.GetHeight() != m_device->GetHeight())
 		{
 			texture.ResizeClear(*m_device, m_device->GetWidth(), m_device->GetHeight());
 			CheckHR(texture->SetName(name));
@@ -132,7 +125,8 @@ void DxSsrRenderer::Render()
 		// Update depth SRV
 		{
 			auto handle = m_hiZHeap.GetFirstCpuHandle();
-			auto srvDesc = CD3DX12_SHADER_RESOURCE_VIEW_DESC::Tex2D(DepthToSrvFormat(m_device->GetDepthTarget()->GetDesc().Format));
+			auto srvDesc =
+					CD3DX12_SHADER_RESOURCE_VIEW_DESC::Tex2D(DepthToSrvFormat(m_device->GetDepthTarget()->GetDesc().Format));
 			m_device->GetDXDevice()->CreateShaderResourceView(m_device->GetDepthTarget(), &srvDesc, handle);
 		}
 
@@ -147,12 +141,9 @@ void DxSsrRenderer::Render()
 	}
 
 	// Resize Hi-Z if needed
-	glm::uvec2 hiZResolution = {
-		std::max(1u, std::bit_ceil(static_cast<std::uint32_t>(m_device->GetWidth())) >> 1),
-		std::max(1u, std::bit_ceil(static_cast<std::uint32_t>(m_device->GetHeight())) >> 1)
-	};
-	if (m_hiZBuffer.GetWidth() != hiZResolution.x
-		|| m_hiZBuffer.GetHeight() != hiZResolution.y)
+	glm::uvec2 hiZResolution = {std::max(1u, std::bit_ceil(static_cast<std::uint32_t>(m_device->GetWidth())) >> 1),
+								std::max(1u, std::bit_ceil(static_cast<std::uint32_t>(m_device->GetHeight())) >> 1)};
+	if (m_hiZBuffer.GetWidth() != hiZResolution.x || m_hiZBuffer.GetHeight() != hiZResolution.y)
 	{
 		m_hiZBuffer.ResizeClear(*m_device, hiZResolution.x, hiZResolution.y);
 		CheckHR(m_hiZBuffer->SetName(L"Hi-Z Buffer"));
@@ -267,7 +258,7 @@ void DxSsrRenderer::Render()
 
 		struct HiZConstants
 		{
-			glm::uvec2 m_pyramidSize;
+			glm::uvec2	  m_pyramidSize;
 			std::uint32_t m_pyramidMips;
 			std::uint32_t m_padding;
 		};

@@ -41,7 +41,7 @@ public:
 	struct ShaderCamera
 	{
 		glm::mat4 m_viewProjectionMatrix;
-		glm::mat4 m_prevViewProjectionMatrix;
+		glm::mat4 m_invViewProjectionMatrix;
 		glm::mat4 m_viewMatrix;
 		glm::vec3 m_cameraPosition;
 

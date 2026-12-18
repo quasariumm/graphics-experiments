@@ -5,9 +5,9 @@ import dx_wrapper.core.input;
 
 Camera::Camera(const DxDevice* device)
 {
-	m_shaderCamera.m_viewProjectionMatrix	  = glm::mat4(1.0f);
-	m_shaderCamera.m_prevViewProjectionMatrix = glm::mat4(1.0f);
-	m_shaderCamera.m_cameraPosition			  = glm::vec3(0.0f);
+	m_shaderCamera.m_viewProjectionMatrix	 = glm::mat4(1.0f);
+	m_shaderCamera.m_invViewProjectionMatrix = glm::mat4(1.0f);
+	m_shaderCamera.m_cameraPosition			 = glm::vec3(0.0f);
 
 	m_shaderCamera.m_nearPlane = m_nearPlane;
 	m_shaderCamera.m_farPlane  = m_farPlane;
@@ -85,15 +85,10 @@ void Camera::SetFarPlane(const float farPlane)
 	UpdateProjectionMatrix(m_aspect);
 }
 
-void Camera::SetAspectRatio(const float aspect)
-{
-	UpdateProjectionMatrix(aspect);
-}
+void Camera::SetAspectRatio(const float aspect) { UpdateProjectionMatrix(aspect); }
 
 void Camera::SetAspectRatio(const DxDevice& device)
-{
-	UpdateProjectionMatrix(static_cast<float>(device.GetWidth()) / static_cast<float>(device.GetHeight()));
-}
+{ UpdateProjectionMatrix(static_cast<float>(device.GetWidth()) / static_cast<float>(device.GetHeight())); }
 
 void Camera::UpdateShaderCamera()
 {
@@ -104,8 +99,7 @@ void Camera::UpdateShaderCamera()
 		m_projMatrixDirty = false;
 	}
 
-	m_shaderCamera.m_prevViewProjectionMatrix = m_shaderCamera.m_viewProjectionMatrix;
-	m_shaderCamera.m_prevCameraPosition		  = m_shaderCamera.m_cameraPosition;
+	m_shaderCamera.m_prevCameraPosition = m_shaderCamera.m_cameraPosition;
 
 	glm::vec3 pos	  = m_transform.GetPosition();
 	glm::vec3 forward = m_transform.GetForward();
@@ -113,9 +107,10 @@ void Camera::UpdateShaderCamera()
 
 	m_viewMatrix = glm::lookAt(pos, pos + forward, up);
 
-	m_shaderCamera.m_viewMatrix			  = m_viewMatrix;
-	m_shaderCamera.m_viewProjectionMatrix = m_projectionMatrix * m_viewMatrix;
-	m_shaderCamera.m_cameraPosition		  = pos;
+	m_shaderCamera.m_viewMatrix				 = m_viewMatrix;
+	m_shaderCamera.m_viewProjectionMatrix	 = m_projectionMatrix * m_viewMatrix;
+	m_shaderCamera.m_invViewProjectionMatrix = glm::inverse(m_shaderCamera.m_viewProjectionMatrix);
+	m_shaderCamera.m_cameraPosition			 = pos;
 }
 
 void Camera::UpdateProjectionMatrix(const float aspect)

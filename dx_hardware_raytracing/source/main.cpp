@@ -32,8 +32,8 @@ void Demo::Run()
 	if (!m_device.SupportsRaytracing())
 		Log::Critical("You need raytracing support to run this demo");
 
-	m_renderer.AddModel("../dx_bare/assets/Sponza/Sponza.gltf");
-	// m_renderer.AddModel("../dx_bare/assets/Bistro/BistroExterior.gltf");
+	m_renderer.AddModel("../assets/Sponza/Sponza.gltf");
+	// m_renderer.AddModel("../assets/Bistro/BistroExterior.gltf");
 
 	while (!m_device.ShouldClose())
 	{

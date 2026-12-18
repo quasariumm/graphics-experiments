@@ -17,4 +17,8 @@ function(setup_common_compiler_args target)
 	target_compile_definitions(${target} PUBLIC _SILENCE_CXX23_DENORM_DEPRECATION_WARNING)
 	target_compile_definitions(${target} PUBLIC NOMINMAX WIN32_LEAN_AND_MEAN)
 	target_compile_features(${target} PUBLIC cxx_std_23)
+
+	if (USE_IMPORT_STD)
+		set_target_properties(${target} PROPERTIES CXX_MODULE_STD ON)
+	endif()
 endfunction()

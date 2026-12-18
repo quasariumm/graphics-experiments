@@ -53,7 +53,7 @@ struct ShaderMaterial
 struct ShaderCamera
 {
     float4x4 m_viewProjectionMatrix;
-    float4x4 m_prevViewProjectionMatrix;
+    float4x4 m_invViewProjectionMatrix;
     float4x4 m_viewMatrix;
     float3 m_cameraPosition;
 

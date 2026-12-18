@@ -66,7 +66,7 @@ DeviceResources::DeviceResources(DXGI_FORMAT backBufferFormat, DXGI_FORMAT depth
 DeviceResources::DebugLayerMode DeviceResources::GetDebugLayerModeFromArgs(int argc, char** argv) noexcept
 {
 	auto debugLayerMode = DebugLayerMode::Enabled;
-	
+
 	const std::span args{argv, argv + argc};
 	for (const char* arg : args)
 	{
@@ -82,7 +82,7 @@ DeviceResources::DebugLayerMode DeviceResources::GetDebugLayerModeFromArgs(int a
 		if (std::strcmp(arg, "--only-basic-validation") == 0)
 			debugLayerMode = DebugLayerMode::EnabledOnlyBasicValidation;
 	}
-	
+
 	switch (debugLayerMode)
 	{
 	case DebugLayerMode::Disabled:
@@ -134,13 +134,13 @@ void DeviceResources::CreateDeviceResources(DebugLayerMode debugLayerMode)
 		if (SUCCEEDED(D3D12GetDebugInterface(IID_PPV_ARGS(debugController.GetAddressOf()))))
 		{
 			debugController->EnableDebugLayer();
-			
+
 			if (debugLayerMode != DebugLayerMode::EnabledNoGpuValidation &&
 				debugLayerMode != DebugLayerMode::EnabledOnlyBasicValidation)
 			{
 				debugController->SetEnableGPUBasedValidation(TRUE);
 			}
-			
+
 			if (debugLayerMode != DebugLayerMode::EnabledNoComQueueValidation &&
 				debugLayerMode != DebugLayerMode::EnabledOnlyBasicValidation)
 			{
@@ -161,11 +161,10 @@ void DeviceResources::CreateDeviceResources(DebugLayerMode debugLayerMode)
 			dxgiInfoQueue->SetBreakOnSeverity(DXGI_DEBUG_ALL, DXGI_INFO_QUEUE_MESSAGE_SEVERITY_ERROR, true);
 			dxgiInfoQueue->SetBreakOnSeverity(DXGI_DEBUG_ALL, DXGI_INFO_QUEUE_MESSAGE_SEVERITY_CORRUPTION, true);
 
-			DXGI_INFO_QUEUE_MESSAGE_ID hide[] = {
-					80 /* IDXGISwapChain::GetContainingOutput: The swapchain's adapter does not control the output on which the
-						  swapchain's window resides. */
-					,
-			};
+			DXGI_INFO_QUEUE_MESSAGE_ID hide[] = {80 /* IDXGISwapChain::GetContainingOutput: The swapchain's adapter does not
+													   control the output on which the swapchain's window resides. */
+												 ,
+												 820 /* ID3D12CommandList::ClearRenderTargetView: The clear values do not match those passed to resource creation. The clear operation is typically slower as a result; but will still clear to the desired value. */};
 			DXGI_INFO_QUEUE_FILTER filter = {};
 			filter.DenyList.NumIDs		  = static_cast<UINT>(std::size(hide));
 			filter.DenyList.pIDList		  = hide;

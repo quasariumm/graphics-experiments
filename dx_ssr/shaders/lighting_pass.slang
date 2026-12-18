@@ -1,6 +1,7 @@
 import shader_resources;
 import pbr;
 import tonemap;
+import atmosphere;
 
 struct VsOut
 {
@@ -52,6 +53,16 @@ float3 CalculateDirectionalLight(in ShaderLight light, in float3 wo, in float3 n
 	return 0.0;
 }
 
+float3 ViewDirFromUV(float2 uv)
+{
+    // z=0.5 is fine for either depth convention, only the direction matters
+    float4 clip = float4(uv * float2(2, -2) + float2(-1, 1), 0.5, 1);
+    float4 w = mul(CameraCB.m_invViewProjectionMatrix, clip);
+    return normalize(w.xyz / w.w - CameraCB.m_cameraPosition);
+}
+
+static const float3 up_vector = float3(0.0, 1.0, 0.0);
+
 [shader("pixel")]
 float4 ps_main(VsOut input) : SV_Target {
 
@@ -60,6 +71,25 @@ float4 ps_main(VsOut input) : SV_Target {
     float4 gBufferData2 = GBuffer2.Sample(SSLinearWrap, input.m_uv);
     float2 gBufferNormal = GBuffer3.Sample(SSLinearWrap, input.m_uv);
     float3 emissive = GBuffer4.Sample(SSLinearWrap, input.m_uv);
+
+	// Get sun sampling parameters
+	float3 sunDir = SunDir();
+    float3 transmittance;
+
+	// Sky colour
+	if (all(gBufferNormal == 0.f))
+	{
+		float3 viewDir = ViewDirFromUV(input.m_uv);
+        float3 sky = IntegrateScattering(
+			CameraCB.m_cameraPosition,
+			viewDir,
+			infinity,
+			sunDir,
+			sun_radiance,
+			transmittance
+		);
+        return float4(TonemappingAgX(sky), 1.0);
+	}
 
     // Data extraction
     float3 position = gBufferData1.xyz;
@@ -75,34 +105,35 @@ float4 ps_main(VsOut input) : SV_Target {
     // Lighting
 	float3 wo = normalize(position - CameraCB.m_cameraPosition);
 
+	float3 sunTransmittance = Absorb(IntegrateOpticalDepth(position, sunDir));
+    float3 ambient = IntegrateScattering(position, up_vector, infinity, sunDir, sun_radiance, transmittance);
+
 	float3 radiance = emissive;
 
 	ShaderLight keyLight;
 	keyLight.m_position	   = float3(0.0, 0.0, 0.0);
 	keyLight.m_type		   = 1;
-	keyLight.m_direction   = normalize(float3(-1.0, -1.0, 0.5));
+	keyLight.m_direction   = -sunDir;
 	keyLight.m_range	   = 0.0;
-	keyLight.m_color	   = float3(1.0, 1.0, 1.0);
+	keyLight.m_color	   = sun_radiance * sunTransmittance;
 	keyLight.m_intensity   = 1.0;
 	keyLight.m_innerAngle  = 0.0;
 	keyLight.m_outerAngle  = 0.0;
 	keyLight.m_castShadows = 0;
 	keyLight.m_padding	   = 0.0;
 
-	ShaderLight fillLight;
-	fillLight.m_position	= float3(0.0, 0.0, 0.0);
-	fillLight.m_type		= 1;
-	fillLight.m_direction	= normalize(float3(0.5, -0.5, -1.0));
-	fillLight.m_range		= 0.0;
-	fillLight.m_color		= float3(0.7, 0.7, 0.8); // slightly cool tint
-	fillLight.m_intensity	= 0.5;
-	fillLight.m_innerAngle	= 0.0;
-	fillLight.m_outerAngle	= 0.0;
-	fillLight.m_castShadows = 0;
-	fillLight.m_padding		= 0.0;
-
 	radiance += CalculateDirectionalLight(keyLight, wo, normal, albedo.rgb, roughMetal.x, roughMetal.y);
-	radiance += CalculateDirectionalLight(fillLight, wo, normal, albedo.rgb, roughMetal.x, roughMetal.y);
+	radiance += albedo * (1.0 - roughMetal.y) * ambient * occlusion;
 
-	return float4(TonemappingAgX(max(radiance * occlusion, 0.0)), 1.0);
+	float3 inscatter = IntegrateScattering(
+		CameraCB.m_cameraPosition,
+		wo,
+		distance(position, CameraCB.m_cameraPosition),
+        sunDir,
+		sun_radiance,
+		transmittance
+	);
+    radiance = radiance * transmittance + inscatter;
+
+	return float4(TonemappingAgX(max(radiance, 0.0)), 1.0);
 }

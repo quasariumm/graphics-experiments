@@ -18,14 +18,14 @@ DxRenderer::DxRenderer(DxDevice* device)
 						 static_cast<std::uint32_t>(device->GetWidth()),
 						 static_cast<std::uint32_t>(device->GetHeight()),
 						 1,
-						 false},
+						 1},
 	  m_blitTexture{*device,
 					TextureType::D2,
 					DXGI_FORMAT_R8G8B8A8_UNORM,
 					static_cast<std::uint32_t>(device->GetWidth()),
 					static_cast<std::uint32_t>(device->GetHeight()),
 					1,
-					false},
+					1},
 	  m_sceneLighting{*device}
 {
 	m_device = device;
