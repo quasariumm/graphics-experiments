@@ -46,6 +46,14 @@ DxSsrRenderer::DxSsrRenderer(DxDevice* device)
 				 1,
 				 1,
 				 true},
+	  m_radianceTexture{*m_device,
+						TextureType::D2,
+						DXGI_FORMAT_R11G11B10_FLOAT,
+						static_cast<std::uint32_t>(m_device->GetWidth()),
+						static_cast<std::uint32_t>(m_device->GetHeight()),
+						1,
+						1,
+						true},
 	  m_hiZBuffer{*m_device, TextureType::D2, DXGI_FORMAT_R32_FLOAT, 1, 1, 1, hi_z_mips}
 {
 	// Set names
@@ -60,39 +68,10 @@ DxSsrRenderer::DxSsrRenderer(DxDevice* device)
 
 	m_cameraConstBuffer = DxConstBuffer<CameraConstBuffer>{*m_device, nullptr, ConstBufferType::Static};
 
-	m_gBuffersHeap = DxDescriptorHeap{m_device->GetDXDevice(), 4uz};
-	CheckHR(m_gBuffersHeap.Heap()->SetName(L"G-Buffer Heap"));
-
-	const DxRenderTexture* gBuffers[] = {&m_gBuffer1, &m_gBuffer2, &m_gBuffer3, &m_gBuffer4};
-	for (const auto& [i, gBuffer] : std::views::enumerate(gBuffers))
-	{
-		const auto handle  = m_gBuffersHeap.GetCpuHandleAt(i);
-		const auto srvDesc = CD3DX12_SHADER_RESOURCE_VIEW_DESC::Tex2D(gBuffer->GetFormat());
-		m_device->GetDXDevice()->CreateShaderResourceView(gBuffer->GetResource(), &srvDesc, handle);
-	}
-
-	m_hiZHeap = DxDescriptorHeap{m_device->GetDXDevice(), hi_z_mips + 1};
-	CheckHR(m_hiZHeap.Heap()->SetName(L"Depth SRV + Hi-Z mip UAV Heap"));
-
-	// Add depth SRV
-	{
-		const auto handle = m_hiZHeap.GetFirstCpuHandle();
-		const auto srvDesc =
-				CD3DX12_SHADER_RESOURCE_VIEW_DESC::Tex2D(DepthToSrvFormat(m_device->GetDepthTarget()->GetDesc().Format));
-		m_device->GetDXDevice()->CreateShaderResourceView(m_device->GetDepthTarget(), &srvDesc, handle);
-	}
-
-	// Add Hi-Z mip UAVs
-	for (std::uint32_t i = 0; i < m_hiZBuffer.GetNumMips(); ++i)
-	{
-		const auto handle  = m_hiZHeap.GetCpuHandleAt(i + 1);
-		const auto uavDesc = CD3DX12_UNORDERED_ACCESS_VIEW_DESC::Tex2D(m_hiZBuffer.GetFormat(), i);
-		m_device->GetDXDevice()->CreateUnorderedAccessView(m_hiZBuffer.GetResource(), nullptr, &uavDesc, handle);
-	}
-
 	InitGBufferPipeline();
 	InitHiZPipeline();
 	InitLightingPipeline();
+	InitSsrPipeline();
 }
 
 void DxSsrRenderer::AddModel(const std::filesystem::path& path) { m_models.emplace_back(*m_device, path); }
@@ -117,27 +96,13 @@ void DxSsrRenderer::Render()
 		}
 		return false;
 	};
+	HandleResize(m_radianceTexture, L"Radiance texture");
 	HandleResize(m_gBuffer1, L"G-Buffer 1: Position + MetalRough");
 	HandleResize(m_gBuffer2, L"G-Buffer 2: Albedo + AO");
 	HandleResize(m_gBuffer3, L"G-Buffer 3: Normals");
 	if (HandleResize(m_gBuffer4, L"G-Buffer 4: Emissive"))
 	{
-		// Update depth SRV
-		{
-			auto handle = m_hiZHeap.GetFirstCpuHandle();
-			auto srvDesc =
-					CD3DX12_SHADER_RESOURCE_VIEW_DESC::Tex2D(DepthToSrvFormat(m_device->GetDepthTarget()->GetDesc().Format));
-			m_device->GetDXDevice()->CreateShaderResourceView(m_device->GetDepthTarget(), &srvDesc, handle);
-		}
-
-		// Update G-Buffer SRVs
-		const DxRenderTexture* gBuffers[] = {&m_gBuffer1, &m_gBuffer2, &m_gBuffer3, &m_gBuffer4};
-		for (const auto& [i, gBuffer] : std::views::enumerate(gBuffers))
-		{
-			const auto handle  = m_gBuffersHeap.GetCpuHandleAt(i);
-			const auto srvDesc = CD3DX12_SHADER_RESOURCE_VIEW_DESC::Tex2D(gBuffer->GetFormat());
-			m_device->GetDXDevice()->CreateShaderResourceView(gBuffer->GetResource(), &srvDesc, handle);
-		}
+		UpdateHeapDescriptors();
 	}
 
 	// Resize Hi-Z if needed
@@ -271,11 +236,6 @@ void DxSsrRenderer::Render()
 		commandList->Dispatch(dispatchX, dispatchY, 1);
 
 		m_hiZBuffer.Transition(commandList, D3D12_RESOURCE_STATE_ALL_SHADER_RESOURCE);
-
-		Transition(commandList,
-				   m_device->GetDepthTarget(),
-				   D3D12_RESOURCE_STATE_ALL_SHADER_RESOURCE,
-				   D3D12_RESOURCE_STATE_DEPTH_WRITE);
 	}
 
 	/*
@@ -287,20 +247,50 @@ void DxSsrRenderer::Render()
 		m_gBuffer3.Transition(commandList, D3D12_RESOURCE_STATE_ALL_SHADER_RESOURCE);
 		m_gBuffer4.Transition(commandList, D3D12_RESOURCE_STATE_ALL_SHADER_RESOURCE);
 
+		m_radianceTexture.Transition(commandList, D3D12_RESOURCE_STATE_RENDER_TARGET);
+
 		commandList->SetGraphicsRootSignature(*m_renderRootSig);
 		commandList->SetPipelineState(*m_renderPipeline);
 
-		commandList->OMSetRenderTargets(1, &rtv, FALSE, nullptr);
+		const auto lightingRtv = m_radianceTexture.GetRtv();
+
+		commandList->OMSetRenderTargets(1, &lightingRtv, FALSE, nullptr);
 
 		ID3D12DescriptorHeap* heaps[] = {m_gBuffersHeap.Heap()};
 		commandList->SetDescriptorHeaps(1, heaps);
 		commandList->SetGraphicsRootDescriptorTable(0, m_gBuffersHeap.GetFirstGpuHandle());
+		commandList->SetGraphicsRootDescriptorTable(1, m_gBuffersHeap.GetGpuHandleAt(4));
+		commandList->SetGraphicsRootConstantBufferView(2, m_cameraConstBuffer.GetResource()->GetGPUVirtualAddress());
+
+		commandList->DrawInstanced(3, 1, 0, 0);
+	}
+
+	/*
+	 * SSR and tonemapping pass
+	 */
+	{
+		m_radianceTexture.Transition(commandList, D3D12_RESOURCE_STATE_ALL_SHADER_RESOURCE);
+
+		commandList->SetGraphicsRootSignature(*m_ssrRootSig);
+		commandList->SetPipelineState(*m_ssrPipeline);
+
+		commandList->OMSetRenderTargets(1, &rtv, TRUE, nullptr);
+
+		ID3D12DescriptorHeap* heaps[] = {m_ssrHeap.Heap()};
+		commandList->SetDescriptorHeaps(1, heaps);
+
+		commandList->SetGraphicsRootDescriptorTable(0, m_ssrHeap.GetFirstGpuHandle());
 		commandList->SetGraphicsRootConstantBufferView(1, m_cameraConstBuffer.GetResource()->GetGPUVirtualAddress());
 
 		commandList->DrawInstanced(3, 1, 0, 0);
 
 		heaps[0] = m_device->GetShaderDescriptorPile().Heap();
 		commandList->SetDescriptorHeaps(1, heaps);
+
+		Transition(commandList,
+				   m_device->GetDepthTarget(),
+				   D3D12_RESOURCE_STATE_ALL_SHADER_RESOURCE,
+				   D3D12_RESOURCE_STATE_DEPTH_WRITE);
 	}
 }
 
@@ -361,21 +351,155 @@ void DxSsrRenderer::InitHiZPipeline()
 	m_hiZPipeline = DxPipelineState{};
 	m_hiZPipeline.SetComputeShader("shaders/hi_z.slang");
 	m_hiZPipeline.Finalize(*m_device, m_hiZRootSig, "Hi-Z Pipeline");
+
+	// Heap
+
+	m_hiZHeap = DxDescriptorHeap{m_device->GetDXDevice(), hi_z_mips + 1};
+	CheckHR(m_hiZHeap.Heap()->SetName(L"Depth SRV + Hi-Z mip UAV Heap"));
+
+	// Add depth SRV
+	{
+		const auto handle = m_hiZHeap.GetFirstCpuHandle();
+		const auto srvDesc =
+				CD3DX12_SHADER_RESOURCE_VIEW_DESC::Tex2D(DepthToSrvFormat(m_device->GetDepthTarget()->GetDesc().Format));
+		m_device->GetDXDevice()->CreateShaderResourceView(m_device->GetDepthTarget(), &srvDesc, handle);
+	}
+
+	// Add Hi-Z mip UAVs
+	for (std::uint32_t i = 0; i < m_hiZBuffer.GetNumMips(); ++i)
+	{
+		const auto handle  = m_hiZHeap.GetCpuHandleAt(i + 1);
+		const auto uavDesc = CD3DX12_UNORDERED_ACCESS_VIEW_DESC::Tex2D(m_hiZBuffer.GetFormat(), i);
+		m_device->GetDXDevice()->CreateUnorderedAccessView(m_hiZBuffer.GetResource(), nullptr, &uavDesc, handle);
+	}
 }
 
 void DxSsrRenderer::InitLightingPipeline()
 {
 	m_renderRootSig = DxRootSignature{};
+	// G buffers
 	m_renderRootSig.AddDescriptorRange(D3D12_DESCRIPTOR_RANGE_TYPE_SRV, 0, 4);
+	// Depth buffer
+	m_renderRootSig.AddDescriptorRange(D3D12_DESCRIPTOR_RANGE_TYPE_SRV, 4, 1);
+	// Camera CB
 	m_renderRootSig.AddConstantBuffer(0);
 	m_renderRootSig.AddSampler(D3D12_FILTER_MIN_MAG_MIP_LINEAR);
+	m_renderRootSig.AddSampler(D3D12_FILTER_MIN_MAG_MIP_POINT, D3D12_TEXTURE_ADDRESS_MODE_CLAMP);
 	m_renderRootSig.Finalize(*m_device, "Lighting Pass Root Sig");
 
 	m_renderPipeline = DxPipelineState{};
 	m_renderPipeline.SetVertexShader("shaders/lighting_pass.slang", "vs_main");
 	m_renderPipeline.SetPixelShader("shaders/lighting_pass.slang", "ps_main");
-	m_renderPipeline.AddRenderTarget(DXGI_FORMAT_R8G8B8A8_UNORM_SRGB);
+	m_renderPipeline.AddRenderTarget(DXGI_FORMAT_R11G11B10_FLOAT);
 	m_renderPipeline.SetCullMode(D3D12_CULL_MODE_NONE);
 	m_renderPipeline.SetDepthTesting(false);
+	m_renderPipeline.SetDepthWriting(false);
 	m_renderPipeline.Finalize(*m_device, m_renderRootSig, "Lighting Pass Pipeline");
+
+	// Heap
+
+	m_gBuffersHeap = DxDescriptorHeap{m_device->GetDXDevice(), 5uz};
+	CheckHR(m_gBuffersHeap.Heap()->SetName(L"G-Buffer + Depth SRV Heap"));
+
+	const DxRenderTexture* gBuffers[] = {&m_gBuffer1, &m_gBuffer2, &m_gBuffer3, &m_gBuffer4};
+	for (const auto& [i, gBuffer] : std::views::enumerate(gBuffers))
+	{
+		const auto handle  = m_gBuffersHeap.GetCpuHandleAt(i);
+		const auto srvDesc = CD3DX12_SHADER_RESOURCE_VIEW_DESC::Tex2D(gBuffer->GetFormat());
+		m_device->GetDXDevice()->CreateShaderResourceView(gBuffer->GetResource(), &srvDesc, handle);
+	}
+
+	{
+		const auto handle = m_gBuffersHeap.GetCpuHandleAt(4);
+		const auto srvDesc =
+				CD3DX12_SHADER_RESOURCE_VIEW_DESC::Tex2D(DepthToSrvFormat(m_device->GetDepthTarget()->GetDesc().Format));
+		m_device->GetDXDevice()->CreateShaderResourceView(m_device->GetDepthTarget(), &srvDesc, handle);
+	}
+}
+
+void DxSsrRenderer::InitSsrPipeline()
+{
+	m_ssrRootSig = DxRootSignature{};
+	m_ssrRootSig.AddDescriptorRange(D3D12_DESCRIPTOR_RANGE_TYPE_SRV, 0, 5);
+	m_ssrRootSig.AddConstantBuffer(0);
+	m_ssrRootSig.AddSampler(D3D12_FILTER_MIN_MAG_MIP_LINEAR);
+	m_ssrRootSig.AddSampler(D3D12_FILTER_MIN_MAG_MIP_POINT, D3D12_TEXTURE_ADDRESS_MODE_CLAMP);
+	m_ssrRootSig.Finalize(*m_device, "SSR + Tonemapping Pass Root Sig");
+
+	m_ssrPipeline = DxPipelineState{};
+	m_ssrPipeline.SetVertexShader("shaders/ssr.slang", "vs_main");
+	m_ssrPipeline.SetPixelShader("shaders/ssr.slang", "ps_main");
+	m_ssrPipeline.AddRenderTarget(DXGI_FORMAT_R8G8B8A8_UNORM_SRGB);
+	m_ssrPipeline.SetCullMode(D3D12_CULL_MODE_NONE);
+	m_ssrPipeline.SetDepthTesting(false);
+	m_ssrPipeline.SetDepthWriting(false);
+	m_ssrPipeline.Finalize(*m_device, m_ssrRootSig, "SSR + Tonemapping Pass Pipeline");
+
+	// Heap
+
+	// 5 SRV
+	m_ssrHeap = DxDescriptorHeap{m_device->GetDXDevice(), 5uz};
+	CheckHR(m_ssrHeap.Heap()->SetName(L"SSR Heap"));
+
+	// G buffers
+	const DxRenderTexture* gBuffers[] = {&m_gBuffer1, &m_gBuffer2, &m_gBuffer3};
+	for (const auto& [i, gBuffer] : std::views::enumerate(gBuffers))
+	{
+		const auto handle  = m_ssrHeap.GetCpuHandleAt(i);
+		const auto srvDesc = CD3DX12_SHADER_RESOURCE_VIEW_DESC::Tex2D(gBuffer->GetFormat());
+		m_device->GetDXDevice()->CreateShaderResourceView(gBuffer->GetResource(), &srvDesc, handle);
+	}
+
+	// Radiance SRV
+	{
+		const auto handle  = m_ssrHeap.GetCpuHandleAt(3);
+		const auto srvDesc = CD3DX12_SHADER_RESOURCE_VIEW_DESC::Tex2D(m_radianceTexture.GetFormat());
+		m_device->GetDXDevice()->CreateShaderResourceView(*m_radianceTexture, &srvDesc, handle);
+	}
+
+	// Depth SRV
+	{
+		const auto handle = m_ssrHeap.GetCpuHandleAt(4);
+		const auto srvDesc =
+				CD3DX12_SHADER_RESOURCE_VIEW_DESC::Tex2D(DepthToSrvFormat(m_device->GetDepthTarget()->GetDesc().Format));
+		m_device->GetDXDevice()->CreateShaderResourceView(m_device->GetDepthTarget(), &srvDesc, handle);
+	}
+}
+
+void DxSsrRenderer::UpdateHeapDescriptors()
+{
+	// Update swapchain UAV
+	{
+		const auto handle  = m_ssrHeap.GetCpuHandleAt(0);
+		const auto uavDesc = CD3DX12_UNORDERED_ACCESS_VIEW_DESC::Tex2D(m_device->GetRenderTarget()->GetDesc().Format);
+		m_device->GetDXDevice()->CreateUnorderedAccessView(m_device->GetRenderTarget(), nullptr, &uavDesc, handle);
+	}
+
+	// Update depth SRV
+	{
+		const auto handle  = m_hiZHeap.GetFirstCpuHandle();
+		const auto handle2 = m_gBuffersHeap.GetCpuHandleAt(4);
+		const auto handle3 = m_ssrHeap.GetCpuHandleAt(5);
+		const auto srvDesc =
+				CD3DX12_SHADER_RESOURCE_VIEW_DESC::Tex2D(DepthToSrvFormat(m_device->GetDepthTarget()->GetDesc().Format));
+		m_device->GetDXDevice()->CreateShaderResourceView(m_device->GetDepthTarget(), &srvDesc, handle);
+		m_device->GetDXDevice()->CreateShaderResourceView(m_device->GetDepthTarget(), &srvDesc, handle2);
+		m_device->GetDXDevice()->CreateShaderResourceView(m_device->GetDepthTarget(), &srvDesc, handle3);
+	}
+
+	// Update G-Buffer SRVs
+	const DxRenderTexture* gBuffers[] = {&m_gBuffer1, &m_gBuffer2, &m_gBuffer3, &m_gBuffer4};
+	for (const auto& [i, gBuffer] : std::views::enumerate(gBuffers))
+	{
+		const auto handle  = m_gBuffersHeap.GetCpuHandleAt(i);
+		const auto srvDesc = CD3DX12_SHADER_RESOURCE_VIEW_DESC::Tex2D(gBuffer->GetFormat());
+		m_device->GetDXDevice()->CreateShaderResourceView(gBuffer->GetResource(), &srvDesc, handle);
+	}
+
+	// Update radiance texture SRV
+	{
+		const auto handle = m_ssrHeap.GetCpuHandleAt(4);
+		const auto srvDesc = CD3DX12_SHADER_RESOURCE_VIEW_DESC::Tex2D(m_radianceTexture.GetFormat());
+		m_device->GetDXDevice()->CreateShaderResourceView(*m_radianceTexture, &srvDesc, handle);
+	}
 }

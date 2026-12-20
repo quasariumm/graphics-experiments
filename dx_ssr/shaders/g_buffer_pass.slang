@@ -1,4 +1,5 @@
 ﻿import shader_resources;
+import normal_encode;
 
 struct Vertex
 {
@@ -118,7 +119,7 @@ PsOut ps_main(VsOut input)
 		normal = normalize(mul(TBN, normal));
 	}
 
-    output.m_gBuffer3 = normal.xy;
+    output.m_gBuffer3 = EncodeNormal(normal);
 
     /*
         G-buffer 4 (R111G11B10_FLOAT): Emissive

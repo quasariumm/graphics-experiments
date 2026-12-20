@@ -2,6 +2,7 @@ import shader_resources;
 import pbr;
 import tonemap;
 import atmosphere;
+import normal_encode;
 
 struct VsOut
 {
@@ -32,9 +33,13 @@ Texture2D<float2> GBuffer3 : register(t2);
 // Emissive
 Texture2D<float3> GBuffer4 : register(t3);
 
-SamplerState SSLinearWrap : register(s0);
+// Scene depth buffer
+Texture2D<float> Depth : register(t4);
 
-ConstantBuffer<ShaderCamera> CameraCB : register(b0);
+SamplerState SSLinearWrap : register(s0);
+SamplerState SSPointClamp : register(s1);
+
+ConstantBuffer<CameraConstBuffer> CameraCB : register(b0);
 
 float3 CalculateDirectionalLight(in ShaderLight light, in float3 wo, in float3 normal, in float3 albedo, in float roughness,
 								 in float metallic)
@@ -57,11 +62,11 @@ float3 ViewDirFromUV(float2 uv)
 {
     // z=0.5 is fine for either depth convention, only the direction matters
     float4 clip = float4(uv * float2(2, -2) + float2(-1, 1), 0.5, 1);
-    float4 w = mul(CameraCB.m_invViewProjectionMatrix, clip);
-    return normalize(w.xyz / w.w - CameraCB.m_cameraPosition);
+    float4 w = mul(CameraCB.m_shaderCamera.m_invViewProjectionMatrix, clip);
+    return normalize(w.xyz / w.w - CameraCB.m_shaderCamera.m_cameraPosition);
 }
 
-static const float3 up_vector = float3(0.0, 1.0, 0.0);
+static const float3 UP_VECTOR = float3(0.0, 1.0, 0.0);
 
 [shader("pixel")]
 float4 ps_main(VsOut input) : SV_Target {
@@ -81,11 +86,11 @@ float4 ps_main(VsOut input) : SV_Target {
 	{
 		float3 viewDir = ViewDirFromUV(input.m_uv);
         float3 sky = IntegrateScattering(
-			CameraCB.m_cameraPosition,
+			CameraCB.m_shaderCamera.m_cameraPosition,
 			viewDir,
-			infinity,
+			INFINITY,
 			sunDir,
-			sun_radiance,
+			SUN_RADIANCE,
 			transmittance
 		);
         return float4(TonemappingAgX(sky), 1.0);
@@ -94,8 +99,7 @@ float4 ps_main(VsOut input) : SV_Target {
     // Data extraction
     float3 position = gBufferData1.xyz;
 
-    float normalZ = sqrt(saturate(1.0 - dot(gBufferNormal, gBufferNormal)));
-    float3 normal = float3(gBufferNormal, normalZ);
+    float3 normal = DecodeNormal(gBufferNormal);
 
     float2 roughMetal = unpackHalf2x16ToFloat(asuint(gBufferData1.w));
 
@@ -103,37 +107,40 @@ float4 ps_main(VsOut input) : SV_Target {
     float occlusion = gBufferData2.w;
 
     // Lighting
-	float3 wo = normalize(position - CameraCB.m_cameraPosition);
+	float3 wo = normalize(position - CameraCB.m_shaderCamera.m_cameraPosition);
 
 	float3 sunTransmittance = Absorb(IntegrateOpticalDepth(position, sunDir));
-    float3 ambient = IntegrateScattering(position, up_vector, infinity, sunDir, sun_radiance, transmittance);
+    float3 ambient = IntegrateScattering(position, UP_VECTOR, INFINITY, sunDir, SUN_RADIANCE, transmittance);
 
 	float3 radiance = emissive;
 
-	ShaderLight keyLight;
-	keyLight.m_position	   = float3(0.0, 0.0, 0.0);
-	keyLight.m_type		   = 1;
-	keyLight.m_direction   = -sunDir;
-	keyLight.m_range	   = 0.0;
-	keyLight.m_color	   = sun_radiance * sunTransmittance;
-	keyLight.m_intensity   = 1.0;
-	keyLight.m_innerAngle  = 0.0;
-	keyLight.m_outerAngle  = 0.0;
-	keyLight.m_castShadows = 0;
-	keyLight.m_padding	   = 0.0;
+	// Sun light
+	ShaderLight sunLight;
+	sunLight.m_position	   = float3(0.0, 0.0, 0.0);
+	sunLight.m_type		   = 1;
+	sunLight.m_direction   = -sunDir;
+	sunLight.m_range	   = 0.0;
+	sunLight.m_color	   = SUN_RADIANCE * sunTransmittance;
+	sunLight.m_intensity   = 1.0;
+	sunLight.m_innerAngle  = 0.0;
+	sunLight.m_outerAngle  = 0.0;
+	sunLight.m_castShadows = 0;
+	sunLight.m_padding	   = 0.0;
 
-	radiance += CalculateDirectionalLight(keyLight, wo, normal, albedo.rgb, roughMetal.x, roughMetal.y);
+	radiance += CalculateDirectionalLight(sunLight, wo, normal, albedo.rgb, roughMetal.x, roughMetal.y);
+
+	// Combine
 	radiance += albedo * (1.0 - roughMetal.y) * ambient * occlusion;
 
 	float3 inscatter = IntegrateScattering(
-		CameraCB.m_cameraPosition,
+		CameraCB.m_shaderCamera.m_cameraPosition,
 		wo,
-		distance(position, CameraCB.m_cameraPosition),
+		distance(position, CameraCB.m_shaderCamera.m_cameraPosition),
         sunDir,
-		sun_radiance,
+		SUN_RADIANCE,
 		transmittance
 	);
     radiance = radiance * transmittance + inscatter;
 
-	return float4(TonemappingAgX(max(radiance, 0.0)), 1.0);
+	return float4(max(radiance, 0.0), 1.0);
 }

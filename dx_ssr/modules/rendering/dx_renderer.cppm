@@ -60,6 +60,9 @@ private:
 	void InitGBufferPipeline();
 	void InitHiZPipeline();
 	void InitLightingPipeline();
+	void InitSsrPipeline();
+
+	void UpdateHeapDescriptors();
 
 	DxDevice* m_device;
 	Camera	  m_camera;
@@ -72,6 +75,9 @@ private:
 	DxRenderTexture m_gBuffer3;
 	// R11G11B10Float -> Emissive
 	DxRenderTexture m_gBuffer4;
+
+	// HDR radiance texture
+	DxRenderTexture m_radianceTexture;
 
 	DxConstBuffer<CameraConstBuffer> m_cameraConstBuffer;
 
@@ -92,6 +98,11 @@ private:
 	// Lighting pass
 	DxRootSignature m_renderRootSig;
 	DxPipelineState m_renderPipeline;
+
+	// SSR + Tonemap pass
+	DxRootSignature	 m_ssrRootSig;
+	DxPipelineState	 m_ssrPipeline;
+	DxDescriptorHeap m_ssrHeap;
 
 	std::vector<GltfModel<>> m_models;
 };

@@ -27,14 +27,14 @@
 
 // -------------------------------------
 // Defines
-static const float EPS                = 1e-6;
-static const float PI                 = 3.14159265359;
-static const float INFINITY           = 1.0 / 0.0;
-static const float PLANET_RADIUS      = 6371000;
-static const float3 PLANET_CENTER     = float3(0, -PLANET_RADIUS, 0);
-static const float ATMOSPHERE_HEIGHT  = 100000;
-static const float RAYLEIGH_HEIGHT    = (ATMOSPHERE_HEIGHT * 0.08);
-static const float MIE_HEIGHT         = (ATMOSPHERE_HEIGHT * 0.012);
+static const float        EPS               = 1e-6;
+static const float        PI                = 3.14159265359;
+export static const float INFINITY          = 1.0 / 0.0;
+static const float        PLANET_RADIUS     = 6371000;
+static const float3       PLANET_CENTER     = float3(0, -PLANET_RADIUS, 0);
+static const float        ATMOSPHERE_HEIGHT = 100000;
+static const float        RAYLEIGH_HEIGHT   = (ATMOSPHERE_HEIGHT * 0.08);
+static const float        MIE_HEIGHT        = (ATMOSPHERE_HEIGHT * 0.012);
 
 // -------------------------------------
 // Coefficients
@@ -50,8 +50,7 @@ export float3 SunDir()
 	return -normalize(float3(-1.0, -1.0, 0.5));
 }
 
-export static const float infinity = INFINITY;
-export static const float3 sun_radiance = 1.0;
+export static const float3 SUN_RADIANCE = 1.0;
 
 // -------------------------------------
 // Math
