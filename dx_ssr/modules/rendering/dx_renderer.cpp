@@ -84,6 +84,7 @@ void DxSsrRenderer::Render()
 	m_gBufferPipeline.HotReload();
 	m_hiZPipeline.HotReload();
 	m_renderPipeline.HotReload();
+	m_ssrPipeline.HotReload();
 
 	// Resize G-Buffers if needed
 	auto HandleResize = [this](DxRenderTexture& texture, const wchar_t* name)
@@ -119,6 +120,14 @@ void DxSsrRenderer::Render()
 			const auto handle  = m_hiZHeap.GetCpuHandleAt(i + 1);
 			const auto uavDesc = CD3DX12_UNORDERED_ACCESS_VIEW_DESC::Tex2D(m_hiZBuffer.GetFormat(), i);
 			m_device->GetDXDevice()->CreateUnorderedAccessView(m_hiZBuffer.GetResource(), nullptr, &uavDesc, handle);
+		}
+
+		// Update SSR Hi-Z Depth SRV
+		{
+			const auto handle = m_ssrHeap.GetCpuHandleAt(5);
+			const auto srvDesc =
+					CD3DX12_SHADER_RESOURCE_VIEW_DESC::Tex2D(DepthToSrvFormat(m_hiZBuffer.GetFormat()));
+			m_device->GetDXDevice()->CreateShaderResourceView(*m_hiZBuffer, &srvDesc, handle);
 		}
 	}
 
@@ -420,7 +429,7 @@ void DxSsrRenderer::InitLightingPipeline()
 void DxSsrRenderer::InitSsrPipeline()
 {
 	m_ssrRootSig = DxRootSignature{};
-	m_ssrRootSig.AddDescriptorRange(D3D12_DESCRIPTOR_RANGE_TYPE_SRV, 0, 5);
+	m_ssrRootSig.AddDescriptorRange(D3D12_DESCRIPTOR_RANGE_TYPE_SRV, 0, 6);
 	m_ssrRootSig.AddConstantBuffer(0);
 	m_ssrRootSig.AddSampler(D3D12_FILTER_MIN_MAG_MIP_LINEAR);
 	m_ssrRootSig.AddSampler(D3D12_FILTER_MIN_MAG_MIP_POINT, D3D12_TEXTURE_ADDRESS_MODE_CLAMP);
@@ -438,7 +447,7 @@ void DxSsrRenderer::InitSsrPipeline()
 	// Heap
 
 	// 5 SRV
-	m_ssrHeap = DxDescriptorHeap{m_device->GetDXDevice(), 5uz};
+	m_ssrHeap = DxDescriptorHeap{m_device->GetDXDevice(), 6uz};
 	CheckHR(m_ssrHeap.Heap()->SetName(L"SSR Heap"));
 
 	// G buffers
@@ -464,22 +473,23 @@ void DxSsrRenderer::InitSsrPipeline()
 				CD3DX12_SHADER_RESOURCE_VIEW_DESC::Tex2D(DepthToSrvFormat(m_device->GetDepthTarget()->GetDesc().Format));
 		m_device->GetDXDevice()->CreateShaderResourceView(m_device->GetDepthTarget(), &srvDesc, handle);
 	}
+
+	// Hi-Z Depth SRV
+	{
+		const auto handle = m_ssrHeap.GetCpuHandleAt(5);
+		const auto srvDesc =
+				CD3DX12_SHADER_RESOURCE_VIEW_DESC::Tex2D(DepthToSrvFormat(m_hiZBuffer.GetFormat()));
+		m_device->GetDXDevice()->CreateShaderResourceView(*m_hiZBuffer, &srvDesc, handle);
+	}
 }
 
 void DxSsrRenderer::UpdateHeapDescriptors()
 {
-	// Update swapchain UAV
-	{
-		const auto handle  = m_ssrHeap.GetCpuHandleAt(0);
-		const auto uavDesc = CD3DX12_UNORDERED_ACCESS_VIEW_DESC::Tex2D(m_device->GetRenderTarget()->GetDesc().Format);
-		m_device->GetDXDevice()->CreateUnorderedAccessView(m_device->GetRenderTarget(), nullptr, &uavDesc, handle);
-	}
-
 	// Update depth SRV
 	{
 		const auto handle  = m_hiZHeap.GetFirstCpuHandle();
 		const auto handle2 = m_gBuffersHeap.GetCpuHandleAt(4);
-		const auto handle3 = m_ssrHeap.GetCpuHandleAt(5);
+		const auto handle3 = m_ssrHeap.GetCpuHandleAt(4);
 		const auto srvDesc =
 				CD3DX12_SHADER_RESOURCE_VIEW_DESC::Tex2D(DepthToSrvFormat(m_device->GetDepthTarget()->GetDesc().Format));
 		m_device->GetDXDevice()->CreateShaderResourceView(m_device->GetDepthTarget(), &srvDesc, handle);
@@ -494,11 +504,17 @@ void DxSsrRenderer::UpdateHeapDescriptors()
 		const auto handle  = m_gBuffersHeap.GetCpuHandleAt(i);
 		const auto srvDesc = CD3DX12_SHADER_RESOURCE_VIEW_DESC::Tex2D(gBuffer->GetFormat());
 		m_device->GetDXDevice()->CreateShaderResourceView(gBuffer->GetResource(), &srvDesc, handle);
+
+		if (i < 3)
+		{
+			const auto handle2 = m_ssrHeap.GetCpuHandleAt(i);
+			m_device->GetDXDevice()->CreateShaderResourceView(gBuffer->GetResource(), &srvDesc, handle2);
+		}
 	}
 
 	// Update radiance texture SRV
 	{
-		const auto handle = m_ssrHeap.GetCpuHandleAt(4);
+		const auto handle = m_ssrHeap.GetCpuHandleAt(3);
 		const auto srvDesc = CD3DX12_SHADER_RESOURCE_VIEW_DESC::Tex2D(m_radianceTexture.GetFormat());
 		m_device->GetDXDevice()->CreateShaderResourceView(*m_radianceTexture, &srvDesc, handle);
 	}

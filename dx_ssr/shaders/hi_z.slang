@@ -14,14 +14,19 @@ ConstantBuffer<Constants> Constants32C : register(b0);
 
 groupshared float GS_depth[256];
 
-float StretchedMin(uint2 t, uint2 size, uint2 P)
+// Each pyramid mip 0 texel covers exactly 2x2 depth pixels (no stretching).
+// Texels past the depth buffer edge are padding and get far depth (1.0).
+float Min2x2(uint2 t, uint2 size)
 {
-    uint2 lo = (t * size) / P;
-    uint2 hi = min(((t + 1) * size + P - 1) / P, size) - 1;
     float d = 1.0;
-    for (uint y = lo.y; y <= hi.y; ++y)
-        for (uint x = lo.x; x <= hi.x; ++x)
-            d = min(d, DepthTexture[uint2(x, y)]);
+    [unroll] for (uint y = 0; y < 2; ++y)
+    [unroll] for (uint x = 0; x < 2; ++x)
+    {
+        uint2 p = 2u * t + uint2(x, y);
+        // Out-of-bounds Load returns 0 (= nearest), so guard it explicitly
+        if (all(p < size))
+            d = min(d, DepthTexture[p]);
+    }
     return d;
 }
 
@@ -42,10 +47,10 @@ void main(uint gIdx : SV_GroupIndex,
     // Mip level 0 and 1
     {
         uint2 texCoord = 2u * tId;
-        float sample0 = StretchedMin(texCoord, depthBufferSize, Constants32C.m_pyramidResolution);
-        float sampleX = StretchedMin(texCoord + uint2(1, 0), depthBufferSize, Constants32C.m_pyramidResolution);
-        float sampleY = StretchedMin(texCoord + uint2(0, 1), depthBufferSize, Constants32C.m_pyramidResolution);
-        float sampleXY = StretchedMin(texCoord + uint2(1, 1), depthBufferSize, Constants32C.m_pyramidResolution);
+        float sample0 = Min2x2(texCoord, depthBufferSize);
+        float sampleX = Min2x2(texCoord + uint2(1, 0), depthBufferSize);
+        float sampleY = Min2x2(texCoord + uint2(0, 1), depthBufferSize);
+        float sampleXY = Min2x2(texCoord + uint2(1, 1), depthBufferSize);
 
         Mip0[texCoord] = sample0;
         Mip0[texCoord + uint2(1, 0)] = sampleX;
