@@ -9,6 +9,7 @@ import dx_wrapper.core.dx_common;
 import dx_wrapper.external.glm;
 import dx_wrapper.resources.dx_resource;
 import dx_wrapper.resources.dx_texture;
+import dx_ssr.external.imgui;
 
 static constexpr std::uint32_t hi_z_mips			  = 6u;
 static constexpr std::uint32_t hi_z_thread_group_size = 16u;
@@ -124,9 +125,8 @@ void DxSsrRenderer::Render()
 
 		// Update SSR Hi-Z Depth SRV
 		{
-			const auto handle = m_ssrHeap.GetCpuHandleAt(5);
-			const auto srvDesc =
-					CD3DX12_SHADER_RESOURCE_VIEW_DESC::Tex2D(DepthToSrvFormat(m_hiZBuffer.GetFormat()));
+			const auto handle  = m_ssrHeap.GetCpuHandleAt(5);
+			const auto srvDesc = CD3DX12_SHADER_RESOURCE_VIEW_DESC::Tex2D(DepthToSrvFormat(m_hiZBuffer.GetFormat()));
 			m_device->GetDXDevice()->CreateShaderResourceView(*m_hiZBuffer, &srvDesc, handle);
 		}
 	}
@@ -290,6 +290,7 @@ void DxSsrRenderer::Render()
 
 		commandList->SetGraphicsRootDescriptorTable(0, m_ssrHeap.GetFirstGpuHandle());
 		commandList->SetGraphicsRootConstantBufferView(1, m_cameraConstBuffer.GetResource()->GetGPUVirtualAddress());
+		commandList->SetGraphicsRoot32BitConstants(2, sizeof(SsrConstants) / sizeof(DWORD32), &m_ssrConstants, 0);
 
 		commandList->DrawInstanced(3, 1, 0, 0);
 
@@ -300,6 +301,17 @@ void DxSsrRenderer::Render()
 				   m_device->GetDepthTarget(),
 				   D3D12_RESOURCE_STATE_ALL_SHADER_RESOURCE,
 				   D3D12_RESOURCE_STATE_DEPTH_WRITE);
+	}
+}
+
+void DxSsrRenderer::DrawDebugWindow()
+{
+	if (ImGui::Begin("Debug views"))
+	{
+		ImGui::Combo("Tracing Mode", reinterpret_cast<int*>(&m_ssrConstants.m_tracingMode), "Linear\0Hi-Z\0");
+		ImGui::Combo("Thickness Strategy", reinterpret_cast<int*>(&m_ssrConstants.m_thicknessStrategy), "Constant");
+
+		ImGui::End();
 	}
 }
 
@@ -431,6 +443,7 @@ void DxSsrRenderer::InitSsrPipeline()
 	m_ssrRootSig = DxRootSignature{};
 	m_ssrRootSig.AddDescriptorRange(D3D12_DESCRIPTOR_RANGE_TYPE_SRV, 0, 6);
 	m_ssrRootSig.AddConstantBuffer(0);
+	m_ssrRootSig.Add32BitConstants(1, sizeof(SsrConstants));
 	m_ssrRootSig.AddSampler(D3D12_FILTER_MIN_MAG_MIP_LINEAR);
 	m_ssrRootSig.AddSampler(D3D12_FILTER_MIN_MAG_MIP_POINT, D3D12_TEXTURE_ADDRESS_MODE_CLAMP);
 	m_ssrRootSig.Finalize(*m_device, "SSR + Tonemapping Pass Root Sig");
@@ -476,9 +489,8 @@ void DxSsrRenderer::InitSsrPipeline()
 
 	// Hi-Z Depth SRV
 	{
-		const auto handle = m_ssrHeap.GetCpuHandleAt(5);
-		const auto srvDesc =
-				CD3DX12_SHADER_RESOURCE_VIEW_DESC::Tex2D(DepthToSrvFormat(m_hiZBuffer.GetFormat()));
+		const auto handle  = m_ssrHeap.GetCpuHandleAt(5);
+		const auto srvDesc = CD3DX12_SHADER_RESOURCE_VIEW_DESC::Tex2D(DepthToSrvFormat(m_hiZBuffer.GetFormat()));
 		m_device->GetDXDevice()->CreateShaderResourceView(*m_hiZBuffer, &srvDesc, handle);
 	}
 }
@@ -514,7 +526,7 @@ void DxSsrRenderer::UpdateHeapDescriptors()
 
 	// Update radiance texture SRV
 	{
-		const auto handle = m_ssrHeap.GetCpuHandleAt(3);
+		const auto handle  = m_ssrHeap.GetCpuHandleAt(3);
 		const auto srvDesc = CD3DX12_SHADER_RESOURCE_VIEW_DESC::Tex2D(m_radianceTexture.GetFormat());
 		m_device->GetDXDevice()->CreateShaderResourceView(*m_radianceTexture, &srvDesc, handle);
 	}

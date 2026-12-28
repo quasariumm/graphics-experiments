@@ -47,15 +47,31 @@ SamplerState SSLinearWrap : register(s0);
 SamplerState SSPointClamp : register(s1);
 
 
-/*
-    SSR Setup
-*/
-
 enum SsrTracingMode
 {
     Linear,
     HiZ
 };
+
+enum ThicknessStrategy
+{
+    Constant
+};
+
+struct Constants
+{
+    SsrTracingMode    m_tracingMode;
+    ThicknessStrategy m_thicknessStrategy;
+    uint2 m_padding;
+};
+
+ConstantBuffer<Constants> Constants32C : register(b1);
+
+
+
+/*
+    SSR Setup
+*/
 
 void CalculateReflectionVector(
     float2 uv,
@@ -413,7 +429,7 @@ float4 ps_main(VsOut input) : SV_Target
 	if (roughMetal.x < 0.999)
 	{
 		ssrRadiance = ComputeSSR(
-			SsrTracingMode::HiZ,
+			Constants32C.m_tracingMode,
 			input.m_uv,
 			albedo,
 			position,

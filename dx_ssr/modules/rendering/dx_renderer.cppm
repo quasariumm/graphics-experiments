@@ -21,6 +21,8 @@ public:
 
 	void Render();
 
+	void DrawDebugWindow();
+
 	Camera& GetCamera() { return m_camera; }
 
 private:
@@ -56,6 +58,26 @@ private:
 		std::uint32_t m_padding[3];
 	};
 	static void CompileShaderMaterial(const GltfMaterial& gltfMaterial, ShaderMaterial& shaderMaterial);
+
+	enum class SsrTracingMode
+	{
+		Linear = 0,
+		HiZ
+	};
+
+	enum class SsrThicknessStrategy
+	{
+		Constant = 0
+	};
+
+	struct SsrConstants
+	{
+		SsrTracingMode		 m_tracingMode;
+		SsrThicknessStrategy m_thicknessStrategy;
+		glm::uvec2			 m_padding;
+	};
+	static_assert(sizeof(SsrConstants) % sizeof(glm::uvec4) == 0);
+	SsrConstants m_ssrConstants{};
 
 	void InitGBufferPipeline();
 	void InitHiZPipeline();
