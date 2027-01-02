@@ -38,8 +38,8 @@ Texture2D<float2> GBuffer3 : register(t2);
 
 Texture2D<float3> Radiance : register(t3);
 
-Texture2D<float> Depth : register(t4);
-Texture2D<float> DepthHiZ : register(t5);
+Texture2D<float>  Depth : register(t4);
+Texture2D<float2> DepthHiZ : register(t5); // Min + Max Hi-Z pyramid
 
 ConstantBuffer<CameraConstBuffer> CameraCB : register(b0);
 
@@ -308,7 +308,7 @@ Optional<float3> TraceHiZ(
         float2 cellCount = GetCellCount(level);
         float2 oldCellIdx = GetCell(rayPos.xy, cellCount);
 
-        float cellMinZ = DepthHiZ.SampleLevel( SSPointClamp, (oldCellIdx + 0.5) / cellCount, level );
+        float cellMinZ = DepthHiZ.SampleLevel( SSPointClamp, (oldCellIdx + 0.5) / cellCount, level ).x;
         float3 tmpRay = ((cellMinZ > rayPos.z) && !isBackwardRay) ? (rayStart + rayMaxOffset * (cellMinZ - minZ) / deltaZ) : rayPos;
 
         float2 newCellIdx = GetCell(tmpRay.xy, cellCount);

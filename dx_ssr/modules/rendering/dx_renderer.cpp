@@ -55,7 +55,7 @@ DxSsrRenderer::DxSsrRenderer(DxDevice* device)
 						1,
 						1,
 						true},
-	  m_hiZBuffer{*m_device, TextureType::D2, DXGI_FORMAT_R32_FLOAT, 1, 1, 1, hi_z_mips}
+	  m_hiZBuffer{*m_device, TextureType::D2, DXGI_FORMAT_R32G32_FLOAT, 1, 1, 1, hi_z_mips}
 {
 	// Set names
 	CheckHR(m_gBuffer1->SetName(L"G-Buffer 1: Position + MetalRough"));
